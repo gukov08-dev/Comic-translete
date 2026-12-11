@@ -4,11 +4,11 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.PixelFormat
 import android.view.Gravity
-import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.Toast
 
 class OverlayManager(private val context: Context) {
 
@@ -16,17 +16,16 @@ class OverlayManager(private val context: Context) {
     private var floatingView: View? = null
     private var isShowing = false
 
-    @SuppressLint("ClickableViewAccessibility", "InflateParams")
+    @SuppressLint("ClickableViewAccessibility")
     fun show() {
         if (isShowing) return
 
         windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
-        // Создаем кнопку программно (без XML для простоты)
         val button = Button(context).apply {
             text = "PER"
             textSize = 14f
-            setBackgroundColor(0xFF6200EE.toInt()) // Фиолетовый
+            setBackgroundColor(0xFF6200EE.toInt())
             setTextColor(0xFFFFFFFF.toInt())
         }
 
@@ -42,12 +41,12 @@ class OverlayManager(private val context: Context) {
         params.x = 100
         params.y = 300
 
-        // Логика перетаскивания кнопки
         button.setOnTouchListener(object : View.OnTouchListener {
             private var initialX = 0
             private var initialY = 0
             private var initialTouchX = 0f
             private var initialTouchY = 0f
+            private var isDrag = false
 
             override fun onTouch(v: View, event: MotionEvent): Boolean {
                 when (event.action) {
@@ -56,19 +55,26 @@ class OverlayManager(private val context: Context) {
                         initialY = params.y
                         initialTouchX = event.rawX
                         initialTouchY = event.rawY
+                        isDrag = false
                         return true
                     }
                     MotionEvent.ACTION_MOVE -> {
-                        params.x = initialX + (event.rawX - initialTouchX).toInt()
-                        params.y = initialY + (event.rawY - initialTouchY).toInt()
-                        windowManager?.updateViewLayout(floatingView, params)
+                        val dx = (event.rawX - initialTouchX).toInt()
+                        val dy = (event.rawY - initialTouchY).toInt()
+                        
+                        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+                            isDrag = true
+                            params.x = initialX + dx
+                            params.y = initialY + dy
+                            windowManager?.updateViewLayout(floatingView, params)
+                        }
                         return true
                     }
                     MotionEvent.ACTION_UP -> {
-                        // Если сдвинули не сильно - считаем это кликом
-                        if (Math.abs(event.rawX - initialTouchX) < 10) {
-                            // Тут будет вызов перевода
-                            android.widget.Toast.makeText(context, "Кнопка нажата! (Тут будет скриншот и перевод)", android.widget.Toast.LENGTH_SHORT).show()
+                        if (!isDrag) {
+                            // Обычный клик
+                            Toast.makeText(context, "Кнопка нажата! (Тут будет скриншот и перевод)", Toast.LENGTH_SHORT).show()
+                            // TODO: Здесь мы потом вызовем Service для захвата экрана
                         }
                         return true
                     }
