@@ -72,9 +72,7 @@ class OverlayManager(private val context: Context) {
                     }
                     MotionEvent.ACTION_UP -> {
                         if (!isDrag) {
-                            // Обычный клик
-                            Toast.makeText(context, "Кнопка нажата! (Тут будет скриншот и перевод)", Toast.LENGTH_SHORT).show()
-                            // TODO: Здесь мы потом вызовем Service для захвата экрана
+                            Toast.makeText(context, "Захват экрана готов! Скоро тут будет перевод.", Toast.LENGTH_SHORT).show()
                         }
                         return true
                     }
