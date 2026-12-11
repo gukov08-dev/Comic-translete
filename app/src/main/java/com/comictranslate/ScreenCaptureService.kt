@@ -1,11 +1,9 @@
 package com.comictranslate
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.Service
+import android.app.*
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
@@ -16,21 +14,28 @@ import android.os.Build
 import android.os.IBinder
 import android.view.WindowManager
 import android.widget.Toast
+import kotlinx.coroutines.*
 
 class ScreenCaptureService : Service() {
     private var mediaProjection: MediaProjection? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
+    private lateinit var ocrEngine: OcrEngine
+    private val serviceScope = CoroutineScope(Dispatchers.Main + Job())
 
-    // Обязательный слушатель для Android 14+
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
             super.onStop()
-            // Если пользователь остановил захват через шторку
             virtualDisplay?.release()
             mediaProjection?.unregisterCallback(this)
             stopSelf()
         }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        ocrEngine = OcrEngine(this)
+        ocrEngine.init()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -47,15 +52,10 @@ class ScreenCaptureService : Service() {
             try {
                 val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                 mediaProjection = projectionManager.getMediaProjection(resultCode, data)
-                
-                // РЕГИСТРИРУЕМ CALLBACK ПЕРЕД ЗАПУСКОМ (это чинит краш)
                 mediaProjection?.registerCallback(projectionCallback, null)
-                
                 setupVirtualDisplay()
-                Toast.makeText(this, "Захват экрана активен!", Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
                 e.printStackTrace()
-                Toast.makeText(this, "Ошибка захвата: ${e.message}", Toast.LENGTH_LONG).show()
                 stopSelf()
             }
         } else {
@@ -66,7 +66,6 @@ class ScreenCaptureService : Service() {
 
     private fun setupVirtualDisplay() {
         val windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        
         val metrics = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val bounds = windowManager.currentWindowMetrics.bounds
             android.util.DisplayMetrics().apply {
@@ -78,19 +77,58 @@ class ScreenCaptureService : Service() {
             resources.displayMetrics
         }
 
-        val width = metrics.widthPixels
-        val height = metrics.heightPixels
-        val density = metrics.densityDpi
-
-        imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
+        imageReader = ImageReader.newInstance(metrics.widthPixels, metrics.heightPixels, PixelFormat.RGBA_8888, 2)
         
-        // Создаем виртуальный дисплей
         virtualDisplay = mediaProjection?.createVirtualDisplay(
             "ScreenCapture",
-            width, height, density,
+            metrics.widthPixels, metrics.heightPixels, metrics.densityDpi,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
             imageReader?.surface, null, null
         )
+
+        // Цикл обработки нажатий от кнопки
+        serviceScope.launch {
+            while (isActive) {
+                if (OverlayManager.captureRequested) {
+                    OverlayManager.captureRequested = false
+                    captureAndProcess()
+                }
+                delay(100)
+            }
+        }
+    }
+
+    private fun captureAndProcess() {
+        val image = imageReader?.acquireLatestImage() ?: return
+        try {
+            val planes = image.planes
+            val buffer = planes[0].buffer
+            val pixelStride = planes[0].pixelStride
+            val rowStride = planes[0].rowStride
+            val rowPadding = rowStride - pixelStride * image.width
+            
+            val bitmap = Bitmap.createBitmap(image.width + rowPadding / pixelStride, image.height, Bitmap.Config.ARGB_8888)
+            bitmap.copyPixelsFromBuffer(buffer)
+
+            // Обрезаем реальную часть экрана (без padding)
+            val finalBitmap = Bitmap.createBitmap(bitmap, 0, 0, image.width, image.height)
+
+            // Отправляем в OCR
+            val text = ocrEngine.recognizeText(finalBitmap)
+            
+            // Выводим результат (пока в логи и Toast)
+            if (text.isNotBlank()) {
+                Toast.makeText(this, "Распознано: ${text.take(30)}...", Toast.LENGTH_LONG).show()
+                android.util.Log.d("OCR_RESULT", text)
+            } else {
+                Toast.makeText(this, "Текст не найден", Toast.LENGTH_SHORT).show()
+            }
+
+        } catch (e: Exception) {
+            e.printStackTrace()
+        } finally {
+            image.close()
+        }
     }
 
     private fun startForegroundService() {
@@ -100,28 +138,21 @@ class ScreenCaptureService : Service() {
             val manager = getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(channel)
         }
-
         val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, channelId)
-                .setContentTitle("ComicTranslate работает")
-                .setContentText("Захват экрана активен")
-                .setSmallIcon(android.R.drawable.ic_menu_camera)
-                .build()
+            Notification.Builder(this, channelId).setContentTitle("ComicTranslate").setSmallIcon(android.R.drawable.ic_menu_camera).build()
         } else {
             @Suppress("DEPRECATION")
-            Notification.Builder(this)
-                .setContentTitle("ComicTranslate работает")
-                .setSmallIcon(android.R.drawable.ic_menu_camera)
-                .build()
+            Notification.Builder(this).setContentTitle("ComicTranslate").setSmallIcon(android.R.drawable.ic_menu_camera).build()
         }
-        
         startForeground(1, notification)
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        serviceScope.cancel()
+        ocrEngine.release()
         virtualDisplay?.release()
-        mediaProjection?.unregisterCallback(projectionCallback) // Отписываемся
+        mediaProjection?.unregisterCallback(projectionCallback)
         mediaProjection?.stop()
         imageReader?.close()
     }
