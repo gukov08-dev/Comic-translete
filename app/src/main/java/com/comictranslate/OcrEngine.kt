@@ -37,7 +37,8 @@ class OcrEngine(private val context: Context) {
     }
 
     fun release() {
-        tessBaseApi?.end()
+        // В Tesseract4Android используется recycle() вместо end()
+        tessBaseApi?.recycle()
         tessBaseApi = null
     }
 }
