@@ -37,19 +37,17 @@ android {
         viewBinding = true
     }
 }
-
 dependencies {
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("com.google.android.material:material:1.11.0")
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
     
-    // Корутины для фоновой работы
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
     
-    // OCR (Tesseract) - офлайн распознавание
+    // OCR
     implementation("cz.adaptech.tesseract4android:tesseract4android:4.6.0")
     
-    // ONNX Runtime для нейросетевого перевода
+    // ONNX Runtime
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.17.1")
 }
