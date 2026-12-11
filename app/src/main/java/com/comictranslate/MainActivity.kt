@@ -13,10 +13,10 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var overlayManager: OverlayManager
     private lateinit var tvStatus: TextView
+    private var isServiceRunning = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Вот здесь мы явно указываем разметку
         setContentView(R.layout.activity_main)
 
         overlayManager = OverlayManager(this)
@@ -38,9 +38,17 @@ class MainActivity : AppCompatActivity() {
 
         btnStart.setOnClickListener {
             if (Settings.canDrawOverlays(this)) {
-                overlayManager.show()
-                Toast.makeText(this, "Кнопка PER добавлена на экран.", Toast.LENGTH_LONG).show()
-                moveTaskToBack(true)
+                if (!isServiceRunning) {
+                    overlayManager.show()
+                    isServiceRunning = true
+                    btnStart.text = "Остановить кнопку"
+                    Toast.makeText(this, "Кнопка PER добавлена.", Toast.LENGTH_SHORT).show()
+                } else {
+                    overlayManager.hide()
+                    isServiceRunning = false
+                    btnStart.text = "2. Запустить плавающую кнопку"
+                    Toast.makeText(this, "Кнопка скрыта.", Toast.LENGTH_SHORT).show()
+                }
             } else {
                 Toast.makeText(this, "Сначала выдайте разрешение поверх окон!", Toast.LENGTH_SHORT).show()
             }
@@ -54,5 +62,10 @@ class MainActivity : AppCompatActivity() {
         } else {
             tvStatus.text = "Статус: Нужно разрешение ❌"
         }
+    }
+    
+    override fun onDestroy() {
+        super.onDestroy()
+        overlayManager.hide()
     }
 }
