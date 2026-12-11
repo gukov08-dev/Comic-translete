@@ -21,6 +21,7 @@ class ScreenCaptureService : Service() {
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
     private lateinit var ocrEngine: OcrEngine
+    private lateinit var translationEngine: TranslationEngine
     private val serviceScope = CoroutineScope(Dispatchers.Main + Job())
 
     private val projectionCallback = object : MediaProjection.Callback() {
@@ -36,6 +37,8 @@ class ScreenCaptureService : Service() {
         super.onCreate()
         ocrEngine = OcrEngine(this)
         ocrEngine.init()
+        translationEngine = TranslationEngine()
+        translationEngine.init()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -86,7 +89,6 @@ class ScreenCaptureService : Service() {
             imageReader?.surface, null, null
         )
 
-        // Цикл обработки нажатий от кнопки
         serviceScope.launch {
             while (isActive) {
                 if (OverlayManager.captureRequested) {
@@ -110,18 +112,19 @@ class ScreenCaptureService : Service() {
             val bitmap = Bitmap.createBitmap(image.width + rowPadding / pixelStride, image.height, Bitmap.Config.ARGB_8888)
             bitmap.copyPixelsFromBuffer(buffer)
 
-            // Обрезаем реальную часть экрана (без padding)
             val finalBitmap = Bitmap.createBitmap(bitmap, 0, 0, image.width, image.height)
 
-            // Отправляем в OCR
+            // 1. Распознаем текст
             val text = ocrEngine.recognizeText(finalBitmap)
             
-            // Выводим результат (пока в логи и Toast)
-            if (text.isNotBlank()) {
-                Toast.makeText(this, "Распознано: ${text.take(30)}...", Toast.LENGTH_LONG).show()
-                android.util.Log.d("OCR_RESULT", text)
+            // 2. Переводим текст
+            val translatedText = translationEngine.translate(text)
+            
+            // 3. Отправляем результат в OverlayManager
+            if (translatedText.isNotBlank()) {
+                OverlayManager.updateTranslation(translatedText)
             } else {
-                Toast.makeText(this, "Текст не найден", Toast.LENGTH_SHORT).show()
+                OverlayManager.updateTranslation("Текст не найден")
             }
 
         } catch (e: Exception) {
