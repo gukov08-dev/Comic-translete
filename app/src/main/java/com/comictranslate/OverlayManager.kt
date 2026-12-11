@@ -9,7 +9,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
-import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
@@ -19,7 +18,6 @@ class OverlayManager(private val context: Context) {
         @Volatile
         var captureRequested = false
         
-        // Ссылка на окно с переводом (чтобы обновлять из сервиса)
         private var translationView: TextView? = null
         private var windowManager: WindowManager? = null
         private var textWindowView: View? = null
@@ -32,6 +30,9 @@ class OverlayManager(private val context: Context) {
         }
     }
 
+    // Выносим кнопку в переменную класса, чтобы её можно было удалить в hide()
+    private var floatingButton: Button? = null
+
     @SuppressLint("ClickableViewAccessibility")
     fun show() {
         windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -43,6 +44,7 @@ class OverlayManager(private val context: Context) {
             setBackgroundColor(0xFF6200EE.toInt())
             setTextColor(0xFFFFFFFF.toInt())
         }
+        floatingButton = button
 
         val paramsBtn = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -106,7 +108,7 @@ class OverlayManager(private val context: Context) {
 
         // --- 2. Создаем окно для перевода ---
         val scrollView = ScrollView(context).apply {
-            setBackgroundColor(0xDD000000.toInt()) // Полупрозрачный черный
+            setBackgroundColor(0xDD000000.toInt())
             setPadding(24, 24, 24, 24)
         }
         
@@ -126,18 +128,19 @@ class OverlayManager(private val context: Context) {
             PixelFormat.TRANSLUCENT
         )
         paramsText.gravity = Gravity.BOTTOM
-        paramsText.y = 100 // Отступ снизу
+        paramsText.y = 100
         
         textWindowView = scrollView
-        textWindowView?.visibility = View.GONE // Скрыто до первого перевода
+        textWindowView?.visibility = View.GONE
         windowManager?.addView(textWindowView, paramsText)
     }
 
     fun hide() {
         windowManager?.let { wm ->
-            try { wm.removeView(textWindowView) } catch (e: Exception) {}
-            try { wm.removeView(windowManager?.let { it }) } catch (e: Exception) {} // Remove button (using a trick since button var is local)
+            floatingButton?.let { try { wm.removeView(it) } catch (e: Exception) {} }
+            textWindowView?.let { try { wm.removeView(it) } catch (e: Exception) {} }
         }
+        floatingButton = null
         textWindowView = null
         translationView = null
     }
