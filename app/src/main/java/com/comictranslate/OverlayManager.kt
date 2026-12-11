@@ -12,6 +12,11 @@ import android.widget.Toast
 
 class OverlayManager(private val context: Context) {
 
+    companion object {
+        @Volatile
+        var captureRequested = false
+    }
+
     private var windowManager: WindowManager? = null
     private var floatingView: View? = null
     private var isShowing = false
@@ -19,16 +24,13 @@ class OverlayManager(private val context: Context) {
     @SuppressLint("ClickableViewAccessibility")
     fun show() {
         if (isShowing) return
-
         windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-
         val button = Button(context).apply {
             text = "PER"
             textSize = 14f
             setBackgroundColor(0xFF6200EE.toInt())
             setTextColor(0xFFFFFFFF.toInt())
         }
-
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -36,7 +38,6 @@ class OverlayManager(private val context: Context) {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         )
-
         params.gravity = Gravity.TOP or Gravity.START
         params.x = 100
         params.y = 300
@@ -61,7 +62,6 @@ class OverlayManager(private val context: Context) {
                     MotionEvent.ACTION_MOVE -> {
                         val dx = (event.rawX - initialTouchX).toInt()
                         val dy = (event.rawY - initialTouchY).toInt()
-                        
                         if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
                             isDrag = true
                             params.x = initialX + dx
@@ -72,7 +72,7 @@ class OverlayManager(private val context: Context) {
                     }
                     MotionEvent.ACTION_UP -> {
                         if (!isDrag) {
-                            Toast.makeText(context, "Захват экрана готов! Скоро тут будет перевод.", Toast.LENGTH_SHORT).show()
+                            captureRequested = true // Отправляем сигнал сервису
                         }
                         return true
                     }
@@ -80,7 +80,6 @@ class OverlayManager(private val context: Context) {
                 return false
             }
         })
-
         floatingView = button
         windowManager?.addView(floatingView, params)
         isShowing = true
