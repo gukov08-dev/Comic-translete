@@ -2,29 +2,41 @@ package com.comictranslate
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Color
 import android.graphics.PixelFormat
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
 
 class OverlayManager(private val context: Context) {
 
     companion object {
         @Volatile
         var captureRequested = false
-    }
+        
+        // Ссылка на окно с переводом (чтобы обновлять из сервиса)
+        private var translationView: TextView? = null
+        private var windowManager: WindowManager? = null
+        private var textWindowView: View? = null
 
-    private var windowManager: WindowManager? = null
-    private var floatingView: View? = null
-    private var isShowing = false
+        fun updateTranslation(text: String) {
+            translationView?.post {
+                translationView?.text = text
+                textWindowView?.visibility = View.VISIBLE
+            }
+        }
+    }
 
     @SuppressLint("ClickableViewAccessibility")
     fun show() {
-        if (isShowing) return
         windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         
+        // --- 1. Создаем кнопку PER ---
         val button = Button(context).apply {
             text = "PER"
             textSize = 14f
@@ -32,17 +44,16 @@ class OverlayManager(private val context: Context) {
             setTextColor(0xFFFFFFFF.toInt())
         }
 
-        val params = WindowManager.LayoutParams(
+        val paramsBtn = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         )
-
-        params.gravity = Gravity.TOP or Gravity.START
-        params.x = 100
-        params.y = 300
+        paramsBtn.gravity = Gravity.TOP or Gravity.START
+        paramsBtn.x = 100
+        paramsBtn.y = 300
 
         button.setOnTouchListener(object : View.OnTouchListener {
             private var initialX = 0
@@ -54,14 +65,12 @@ class OverlayManager(private val context: Context) {
             override fun onTouch(v: View, event: MotionEvent): Boolean {
                 when (event.action) {
                     MotionEvent.ACTION_DOWN -> {
-                        initialX = params.x
-                        initialY = params.y
+                        initialX = paramsBtn.x
+                        initialY = paramsBtn.y
                         initialTouchX = event.rawX
                         initialTouchY = event.rawY
                         isDrag = false
-                        
-                        // Визуальный отклик при нажатии
-                        button.setBackgroundColor(0xFFFF0000.toInt()) // Красный
+                        button.setBackgroundColor(0xFFFF0000.toInt())
                         return true
                     }
                     MotionEvent.ACTION_MOVE -> {
@@ -69,23 +78,18 @@ class OverlayManager(private val context: Context) {
                         val dy = (event.rawY - initialTouchY).toInt()
                         if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
                             isDrag = true
-                            params.x = initialX + dx
-                            params.y = initialY + dy
-                            windowManager?.updateViewLayout(floatingView, params)
+                            paramsBtn.x = initialX + dx
+                            paramsBtn.y = initialY + dy
+                            windowManager?.updateViewLayout(button, paramsBtn)
                         }
                         return true
                     }
                     MotionEvent.ACTION_UP -> {
-                        button.setBackgroundColor(0xFF6200EE.toInt()) // Возвращаем фиолетовый
-                        
+                        button.setBackgroundColor(0xFF6200EE.toInt())
                         if (!isDrag) {
-                            // Меняем текст на время захвата
                             button.text = "WAIT"
                             button.isEnabled = false
-                            
-                            captureRequested = true // Отправляем сигнал сервису
-                            
-                            // Возвращаем кнопку в исходное состояние через 1 секунду
+                            captureRequested = true
                             button.postDelayed({
                                 button.text = "PER"
                                 button.isEnabled = true
@@ -98,15 +102,43 @@ class OverlayManager(private val context: Context) {
             }
         })
 
-        floatingView = button
-        windowManager?.addView(floatingView, params)
-        isShowing = true
+        windowManager?.addView(button, paramsBtn)
+
+        // --- 2. Создаем окно для перевода ---
+        val scrollView = ScrollView(context).apply {
+            setBackgroundColor(0xDD000000.toInt()) // Полупрозрачный черный
+            setPadding(24, 24, 24, 24)
+        }
+        
+        translationView = TextView(context).apply {
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            text = "Здесь будет перевод..."
+        }
+        
+        scrollView.addView(translationView)
+
+        val paramsText = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        )
+        paramsText.gravity = Gravity.BOTTOM
+        paramsText.y = 100 // Отступ снизу
+        
+        textWindowView = scrollView
+        textWindowView?.visibility = View.GONE // Скрыто до первого перевода
+        windowManager?.addView(textWindowView, paramsText)
     }
 
     fun hide() {
-        if (!isShowing) return
-        windowManager?.removeView(floatingView)
-        floatingView = null
-        isShowing = false
+        windowManager?.let { wm ->
+            try { wm.removeView(textWindowView) } catch (e: Exception) {}
+            try { wm.removeView(windowManager?.let { it }) } catch (e: Exception) {} // Remove button (using a trick since button var is local)
+        }
+        textWindowView = null
+        translationView = null
     }
 }
