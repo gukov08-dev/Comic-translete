@@ -1,12 +1,15 @@
 package com.comictranslate
 
+import android.content.Context
 import android.content.Intent
+import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 
 class MainActivity : AppCompatActivity() {
@@ -14,6 +17,27 @@ class MainActivity : AppCompatActivity() {
     private lateinit var overlayManager: OverlayManager
     private lateinit var tvStatus: TextView
     private var isServiceRunning = false
+
+    // Лончер для запроса разрешения на захват экрана
+    private val projectionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK && result.data != null) {
+            val intent = Intent(this, ScreenCaptureService::class.java).apply {
+                putExtra("resultCode", result.resultCode)
+                putExtra("data", result.data)
+            }
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                startForegroundService(intent)
+            } else {
+                startService(intent)
+            }
+            Toast.makeText(this, "Разрешение на захват получено!", Toast.LENGTH_SHORT).show()
+            startOverlay()
+        } else {
+            Toast.makeText(this, "Без разрешения захвата экрана перевод невозможен", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,12 +63,12 @@ class MainActivity : AppCompatActivity() {
         btnStart.setOnClickListener {
             if (Settings.canDrawOverlays(this)) {
                 if (!isServiceRunning) {
-                    overlayManager.show()
-                    isServiceRunning = true
-                    btnStart.text = "Остановить кнопку"
-                    Toast.makeText(this, "Кнопка PER добавлена.", Toast.LENGTH_SHORT).show()
+                    // Запрашиваем разрешение на запись экрана
+                    val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                    projectionLauncher.launch(projectionManager.createScreenCaptureIntent())
                 } else {
                     overlayManager.hide()
+                    stopService(Intent(this, ScreenCaptureService::class.java))
                     isServiceRunning = false
                     btnStart.text = "2. Запустить плавающую кнопку"
                     Toast.makeText(this, "Кнопка скрыта.", Toast.LENGTH_SHORT).show()
@@ -55,10 +79,17 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun startOverlay() {
+        overlayManager.show()
+        isServiceRunning = true
+        val btnStart = findViewById<Button>(R.id.btnStart)
+        btnStart.text = "Остановить перевод"
+    }
+
     override fun onResume() {
         super.onResume()
         if (Settings.canDrawOverlays(this)) {
-            tvStatus.text = "Статус: Разрешение получено ✅"
+            tvStatus.text = "Статус: Разрешение поверх окон ✅"
         } else {
             tvStatus.text = "Статус: Нужно разрешение ❌"
         }
@@ -67,5 +98,6 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         overlayManager.hide()
+        stopService(Intent(this, ScreenCaptureService::class.java))
     }
 }
