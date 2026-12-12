@@ -50,4 +50,7 @@ dependencies {
     
     // ONNX Runtime
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.17.1")
+    
+    // Токенизатор HuggingFace для работы с нейросетью
+    implementation("ai.djl.huggingface:tokenizers:0.28.0")
 }
