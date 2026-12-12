@@ -13,7 +13,6 @@ import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.IBinder
 import android.view.WindowManager
-import android.widget.Toast
 import kotlinx.coroutines.*
 
 class ScreenCaptureService : Service() {
@@ -22,6 +21,7 @@ class ScreenCaptureService : Service() {
     private var imageReader: ImageReader? = null
     private lateinit var ocrEngine: OcrEngine
     private lateinit var translationEngine: TranslationEngine
+    private lateinit var modelDownloader: ModelDownloader
     private val serviceScope = CoroutineScope(Dispatchers.Main + Job())
 
     private val projectionCallback = object : MediaProjection.Callback() {
@@ -37,8 +37,22 @@ class ScreenCaptureService : Service() {
         super.onCreate()
         ocrEngine = OcrEngine(this)
         ocrEngine.init()
-        translationEngine = TranslationEngine()
-        translationEngine.init()
+        translationEngine = TranslationEngine(this)
+        modelDownloader = ModelDownloader(this)
+        
+        // Инициализируем переводчик и скачиваем модели в фоне
+        serviceScope.launch {
+            OverlayManager.updateTranslation("Проверка моделей перевода...")
+            val success = modelDownloader.downloadIfNeeded { progress ->
+                OverlayManager.updateTranslation(progress)
+            }
+            if (success) {
+                translationEngine.init()
+                OverlayManager.updateTranslation("Модели готовы! Нажмите PER для перевода.")
+            } else {
+                OverlayManager.updateTranslation("Ошибка скачивания моделей. Проверьте интернет и VPN.")
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -114,18 +128,10 @@ class ScreenCaptureService : Service() {
 
             val finalBitmap = Bitmap.createBitmap(bitmap, 0, 0, image.width, image.height)
 
-            // 1. Распознаем текст
             val text = ocrEngine.recognizeText(finalBitmap)
-            
-            // 2. Переводим текст
             val translatedText = translationEngine.translate(text)
             
-            // 3. Отправляем результат в OverlayManager
-            if (translatedText.isNotBlank()) {
-                OverlayManager.updateTranslation(translatedText)
-            } else {
-                OverlayManager.updateTranslation("Текст не найден")
-            }
+            OverlayManager.updateTranslation(translatedText)
 
         } catch (e: Exception) {
             e.printStackTrace()
@@ -154,6 +160,7 @@ class ScreenCaptureService : Service() {
         super.onDestroy()
         serviceScope.cancel()
         ocrEngine.release()
+        translationEngine.release()
         virtualDisplay?.release()
         mediaProjection?.unregisterCallback(projectionCallback)
         mediaProjection?.stop()
