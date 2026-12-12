@@ -21,7 +21,6 @@ class ScreenCaptureService : Service() {
     private var imageReader: ImageReader? = null
     private lateinit var ocrEngine: OcrEngine
     private lateinit var translationEngine: TranslationEngine
-    private lateinit var modelDownloader: ModelDownloader
     private val serviceScope = CoroutineScope(Dispatchers.Main + Job())
 
     private val projectionCallback = object : MediaProjection.Callback() {
@@ -38,33 +37,20 @@ class ScreenCaptureService : Service() {
         ocrEngine = OcrEngine(this)
         ocrEngine.init()
         translationEngine = TranslationEngine(this)
-        modelDownloader = ModelDownloader(this)
-        
-        // 1. Скачиваем модели
+
         serviceScope.launch {
-            OverlayManager.updateTranslation("Проверка моделей перевода...")
-            val success = modelDownloader.downloadIfNeeded { progress ->
-                OverlayManager.updateTranslation(progress)
+            OverlayManager.updateTranslation("Загрузка нейросети в память...")
+            delay(500) // Даем время UI отрисоваться
+
+            withContext(Dispatchers.Default) {
+                translationEngine.init()
             }
-            
-            if (success) {
-                OverlayManager.updateTranslation("Загрузка моделей в память (это займет время)...")
-                // 2. Даем время (2 секунды) на отрисовку текста, затем грузим в фоне
-                delay(500) 
-                
-                withContext(Dispatchers.Default) {
-                    translationEngine.init()
-                }
-                
-                if (translationEngine.isLoaded) {
-                    OverlayManager.updateTranslation("Модели готовы! Нажмите PER для перевода.")
-                    // Только теперь показываем кнопку PER
-                    OverlayManager.show(this@ScreenCaptureService)
-                } else {
-                    OverlayManager.updateTranslation("Ошибка: не хватило памяти для загрузки моделей.")
-                }
+
+            if (translationEngine.isLoaded) {
+                OverlayManager.updateTranslation("Готово! Нажмите PER.")
+                OverlayManager.show(this@ScreenCaptureService)
             } else {
-                OverlayManager.updateTranslation("Ошибка скачивания моделей.")
+                OverlayManager.updateTranslation("Ошибка: модели не скачаны. Выйдите и скачайте их в приложении.")
             }
         }
     }
@@ -144,7 +130,6 @@ class ScreenCaptureService : Service() {
 
             val text = ocrEngine.recognizeText(finalBitmap)
             
-            // Переводим в фоновом потоке, чтобы не вешать интерфейс
             serviceScope.launch(Dispatchers.Default) {
                 val translatedText = translationEngine.translate(text)
                 withContext(Dispatchers.Main) {
