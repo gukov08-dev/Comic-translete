@@ -4,11 +4,13 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Typeface
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
@@ -30,14 +32,13 @@ class OverlayManager(private val context: Context) {
         }
     }
 
-    // Выносим кнопку в переменную класса, чтобы её можно было удалить в hide()
     private var floatingButton: Button? = null
 
     @SuppressLint("ClickableViewAccessibility")
     fun show() {
         windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         
-        // --- 1. Создаем кнопку PER ---
+        // --- 1. Кнопка PER ---
         val button = Button(context).apply {
             text = "PER"
             textSize = 14f
@@ -91,6 +92,8 @@ class OverlayManager(private val context: Context) {
                         if (!isDrag) {
                             button.text = "WAIT"
                             button.isEnabled = false
+                            // Очищаем старое окно перед новым переводом
+                            translationView?.text = "Распознавание..."
                             captureRequested = true
                             button.postDelayed({
                                 button.text = "PER"
@@ -106,31 +109,61 @@ class OverlayManager(private val context: Context) {
 
         windowManager?.addView(button, paramsBtn)
 
-        // --- 2. Создаем окно для перевода ---
-        val scrollView = ScrollView(context).apply {
+        // --- 2. Окно перевода ---
+        // Создаем горизонтальный контейнер для текста и кнопки закрытия
+        val container = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xDD000000.toInt())
             setPadding(24, 24, 24, 24)
         }
-        
+
+        // Кнопка закрытия
+        val closeBtn = Button(context).apply {
+            text = "X"
+            textSize = 14f
+            setBackgroundColor(Color.RED)
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                gravity = Gravity.END
+            }
+            setOnClickListener {
+                textWindowView?.visibility = View.GONE
+            }
+        }
+
+        // Текст перевода
         translationView = TextView(context).apply {
             setTextColor(Color.WHITE)
             textSize = 16f
+            typeface = Typeface.MONOSPACE
             text = "Здесь будет перевод..."
         }
-        
-        scrollView.addView(translationView)
+
+        val scrollView = ScrollView(context).apply {
+            addView(translationView)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0, 1f // Растягиваем на все доступное место
+            )
+        }
+
+        container.addView(closeBtn)
+        container.addView(scrollView)
 
         val paramsText = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT, // Высота по содержимому
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         )
         paramsText.gravity = Gravity.BOTTOM
-        paramsText.y = 100
+        paramsText.y = 150 // Отступ снизу (чтобы не перекрывать навигацию)
         
-        textWindowView = scrollView
+        textWindowView = container
         textWindowView?.visibility = View.GONE
         windowManager?.addView(textWindowView, paramsText)
     }
