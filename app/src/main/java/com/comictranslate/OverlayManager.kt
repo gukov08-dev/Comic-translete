@@ -14,7 +14,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
-class OverlayManager(private val context: Context) {
+class OverlayManager {
 
     companion object {
         @Volatile
@@ -23,6 +23,7 @@ class OverlayManager(private val context: Context) {
         private var translationView: TextView? = null
         private var windowManager: WindowManager? = null
         private var textWindowView: View? = null
+        private var floatingButton: Button? = null
 
         fun updateTranslation(text: String) {
             translationView?.post {
@@ -30,149 +31,147 @@ class OverlayManager(private val context: Context) {
                 textWindowView?.visibility = View.VISIBLE
             }
         }
-    }
 
-    private var floatingButton: Button? = null
+        @SuppressLint("ClickableViewAccessibility")
+        fun show(serviceContext: Context) {
+            if (floatingButton != null) return
 
-    @SuppressLint("ClickableViewAccessibility")
-    fun show(serviceContext: Context) {
-        if (floatingButton != null) return
-
-        windowManager = serviceContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        
-        // --- 1. Кнопка PER ---
-        val button = Button(serviceContext).apply {
-            text = "PER"
-            textSize = 14f
-            setBackgroundColor(0xFF6200EE.toInt())
-            setTextColor(0xFFFFFFFF.toInt())
-        }
-        floatingButton = button
-
-        val paramsBtn = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-            PixelFormat.TRANSLUCENT
-        )
-        paramsBtn.gravity = Gravity.TOP or Gravity.START
-        paramsBtn.x = 100
-        paramsBtn.y = 300
-
-        button.setOnTouchListener(object : View.OnTouchListener {
-            private var initialX = 0
-            private var initialY = 0
-            private var initialTouchX = 0f
-            private var initialTouchY = 0f
-            private var isDrag = false
-
-            override fun onTouch(v: View, event: MotionEvent): Boolean {
-                when (event.action) {
-                    MotionEvent.ACTION_DOWN -> {
-                        initialX = paramsBtn.x
-                        initialY = paramsBtn.y
-                        initialTouchX = event.rawX
-                        initialTouchY = event.rawY
-                        isDrag = false
-                        button.setBackgroundColor(0xFFFF0000.toInt())
-                        return true
-                    }
-                    MotionEvent.ACTION_MOVE -> {
-                        val dx = (event.rawX - initialTouchX).toInt()
-                        val dy = (event.rawY - initialTouchY).toInt()
-                        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
-                            isDrag = true
-                            paramsBtn.x = initialX + dx
-                            paramsBtn.y = initialY + dy
-                            windowManager?.updateViewLayout(button, paramsBtn)
-                        }
-                        return true
-                    }
-                    MotionEvent.ACTION_UP -> {
-                        button.setBackgroundColor(0xFF6200EE.toInt())
-                        if (!isDrag) {
-                            button.text = "WAIT"
-                            button.isEnabled = false
-                            translationView?.text = "Распознавание..."
-                            captureRequested = true
-                            button.postDelayed({
-                                button.text = "PER"
-                                button.isEnabled = true
-                            }, 1000)
-                        }
-                        return true
-                    }
-                }
-                return false
+            windowManager = serviceContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            
+            // --- 1. Кнопка PER ---
+            val button = Button(serviceContext).apply {
+                text = "PER"
+                textSize = 14f
+                setBackgroundColor(0xFF6200EE.toInt())
+                setTextColor(0xFFFFFFFF.toInt())
             }
-        })
+            floatingButton = button
 
-        windowManager?.addView(button, paramsBtn)
-
-        // --- 2. Окно перевода ---
-        val container = LinearLayout(serviceContext).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xDD000000.toInt())
-            setPadding(24, 24, 24, 24)
-        }
-
-        val closeBtn = Button(serviceContext).apply {
-            text = "X"
-            textSize = 14f
-            setBackgroundColor(Color.RED)
-            setTextColor(Color.WHITE)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                gravity = Gravity.END
-            }
-            setOnClickListener {
-                textWindowView?.visibility = View.GONE
-            }
-        }
-
-        translationView = TextView(serviceContext).apply {
-            setTextColor(Color.WHITE)
-            textSize = 16f
-            typeface = Typeface.MONOSPACE
-            text = "Здесь будет перевод..."
-        }
-
-        val scrollView = ScrollView(serviceContext).apply {
-            addView(translationView)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                0, 1f
+            val paramsBtn = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                PixelFormat.TRANSLUCENT
             )
+            paramsBtn.gravity = Gravity.TOP or Gravity.START
+            paramsBtn.x = 100
+            paramsBtn.y = 300
+
+            button.setOnTouchListener(object : View.OnTouchListener {
+                private var initialX = 0
+                private var initialY = 0
+                private var initialTouchX = 0f
+                private var initialTouchY = 0f
+                private var isDrag = false
+
+                override fun onTouch(v: View, event: MotionEvent): Boolean {
+                    when (event.action) {
+                        MotionEvent.ACTION_DOWN -> {
+                            initialX = paramsBtn.x
+                            initialY = paramsBtn.y
+                            initialTouchX = event.rawX
+                            initialTouchY = event.rawY
+                            isDrag = false
+                            button.setBackgroundColor(0xFFFF0000.toInt())
+                            return true
+                        }
+                        MotionEvent.ACTION_MOVE -> {
+                            val dx = (event.rawX - initialTouchX).toInt()
+                            val dy = (event.rawY - initialTouchY).toInt()
+                            if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+                                isDrag = true
+                                paramsBtn.x = initialX + dx
+                                paramsBtn.y = initialY + dy
+                                windowManager?.updateViewLayout(button, paramsBtn)
+                            }
+                            return true
+                        }
+                        MotionEvent.ACTION_UP -> {
+                            button.setBackgroundColor(0xFF6200EE.toInt())
+                            if (!isDrag) {
+                                button.text = "WAIT"
+                                button.isEnabled = false
+                                translationView?.text = "Распознавание..."
+                                captureRequested = true
+                                button.postDelayed({
+                                    button.text = "PER"
+                                    button.isEnabled = true
+                                }, 1000)
+                            }
+                            return true
+                        }
+                    }
+                    return false
+                }
+            })
+
+            windowManager?.addView(button, paramsBtn)
+
+            // --- 2. Окно перевода ---
+            val container = LinearLayout(serviceContext).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundColor(0xDD000000.toInt())
+                setPadding(24, 24, 24, 24)
+            }
+
+            val closeBtn = Button(serviceContext).apply {
+                text = "X"
+                textSize = 14f
+                setBackgroundColor(Color.RED)
+                setTextColor(Color.WHITE)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    gravity = Gravity.END
+                }
+                setOnClickListener {
+                    textWindowView?.visibility = View.GONE
+                }
+            }
+
+            translationView = TextView(serviceContext).apply {
+                setTextColor(Color.WHITE)
+                textSize = 16f
+                typeface = Typeface.MONOSPACE
+                text = "Здесь будет перевод..."
+            }
+
+            val scrollView = ScrollView(serviceContext).apply {
+                addView(translationView)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    0, 1f
+                )
+            }
+
+            container.addView(closeBtn)
+            container.addView(scrollView)
+
+            val paramsText = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                PixelFormat.TRANSLUCENT
+            )
+            paramsText.gravity = Gravity.BOTTOM
+            paramsText.y = 150
+            
+            textWindowView = container
+            textWindowView?.visibility = View.GONE
+            windowManager?.addView(textWindowView, paramsText)
         }
 
-        container.addView(closeBtn)
-        container.addView(scrollView)
-
-        val paramsText = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-            PixelFormat.TRANSLUCENT
-        )
-        paramsText.gravity = Gravity.BOTTOM
-        paramsText.y = 150
-        
-        textWindowView = container
-        textWindowView?.visibility = View.GONE
-        windowManager?.addView(textWindowView, paramsText)
-    }
-
-    fun hide() {
-        windowManager?.let { wm ->
-            floatingButton?.let { try { wm.removeView(it) } catch (e: Exception) {} }
-            textWindowView?.let { try { wm.removeView(it) } catch (e: Exception) {} }
+        fun hide() {
+            windowManager?.let { wm ->
+                floatingButton?.let { try { wm.removeView(it) } catch (e: Exception) {} }
+                textWindowView?.let { try { wm.removeView(it) } catch (e: Exception) {} }
+            }
+            floatingButton = null
+            textWindowView = null
+            translationView = null
         }
-        floatingButton = null
-        textWindowView = null
-        translationView = null
     }
 }
