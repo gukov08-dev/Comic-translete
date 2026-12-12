@@ -33,15 +33,15 @@ class OverlayManager(private val context: Context) {
     }
 
     private var floatingButton: Button? = null
-    
-@SuppressLint("ClickableViewAccessibility")
-fun show(serviceContext: Context) {
-    if (floatingButton != null) return
-    windowManager = serviceContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-    // ... (остальной код без изменений)
+
+    @SuppressLint("ClickableViewAccessibility")
+    fun show(serviceContext: Context) {
+        if (floatingButton != null) return
+
+        windowManager = serviceContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         
         // --- 1. Кнопка PER ---
-        val button = Button(context).apply {
+        val button = Button(serviceContext).apply {
             text = "PER"
             textSize = 14f
             setBackgroundColor(0xFF6200EE.toInt())
@@ -94,7 +94,6 @@ fun show(serviceContext: Context) {
                         if (!isDrag) {
                             button.text = "WAIT"
                             button.isEnabled = false
-                            // Очищаем старое окно перед новым переводом
                             translationView?.text = "Распознавание..."
                             captureRequested = true
                             button.postDelayed({
@@ -112,15 +111,13 @@ fun show(serviceContext: Context) {
         windowManager?.addView(button, paramsBtn)
 
         // --- 2. Окно перевода ---
-        // Создаем горизонтальный контейнер для текста и кнопки закрытия
-        val container = LinearLayout(context).apply {
+        val container = LinearLayout(serviceContext).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xDD000000.toInt())
             setPadding(24, 24, 24, 24)
         }
 
-        // Кнопка закрытия
-        val closeBtn = Button(context).apply {
+        val closeBtn = Button(serviceContext).apply {
             text = "X"
             textSize = 14f
             setBackgroundColor(Color.RED)
@@ -136,19 +133,18 @@ fun show(serviceContext: Context) {
             }
         }
 
-        // Текст перевода
-        translationView = TextView(context).apply {
+        translationView = TextView(serviceContext).apply {
             setTextColor(Color.WHITE)
             textSize = 16f
             typeface = Typeface.MONOSPACE
             text = "Здесь будет перевод..."
         }
 
-        val scrollView = ScrollView(context).apply {
+        val scrollView = ScrollView(serviceContext).apply {
             addView(translationView)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                0, 1f // Растягиваем на все доступное место
+                0, 1f
             )
         }
 
@@ -157,13 +153,13 @@ fun show(serviceContext: Context) {
 
         val paramsText = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.WRAP_CONTENT, // Высота по содержимому
+            WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         )
         paramsText.gravity = Gravity.BOTTOM
-        paramsText.y = 150 // Отступ снизу (чтобы не перекрывать навигацию)
+        paramsText.y = 150
         
         textWindowView = container
         textWindowView?.visibility = View.GONE
