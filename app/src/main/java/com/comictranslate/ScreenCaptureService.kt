@@ -40,17 +40,31 @@ class ScreenCaptureService : Service() {
         translationEngine = TranslationEngine(this)
         modelDownloader = ModelDownloader(this)
         
-        // Инициализируем переводчик и скачиваем модели в фоне
+        // 1. Скачиваем модели
         serviceScope.launch {
             OverlayManager.updateTranslation("Проверка моделей перевода...")
             val success = modelDownloader.downloadIfNeeded { progress ->
                 OverlayManager.updateTranslation(progress)
             }
+            
             if (success) {
-                translationEngine.init()
-                OverlayManager.updateTranslation("Модели готовы! Нажмите PER для перевода.")
+                OverlayManager.updateTranslation("Загрузка моделей в память (это займет время)...")
+                // 2. Даем время (2 секунды) на отрисовку текста, затем грузим в фоне
+                delay(500) 
+                
+                withContext(Dispatchers.Default) {
+                    translationEngine.init()
+                }
+                
+                if (translationEngine.isLoaded) {
+                    OverlayManager.updateTranslation("Модели готовы! Нажмите PER для перевода.")
+                    // Только теперь показываем кнопку PER
+                    OverlayManager.show(context = this@ScreenCaptureService)
+                } else {
+                    OverlayManager.updateTranslation("Ошибка: не хватило памяти для загрузки моделей.")
+                }
             } else {
-                OverlayManager.updateTranslation("Ошибка скачивания моделей. Проверьте интернет и VPN.")
+                OverlayManager.updateTranslation("Ошибка скачивания моделей.")
             }
         }
     }
@@ -129,9 +143,14 @@ class ScreenCaptureService : Service() {
             val finalBitmap = Bitmap.createBitmap(bitmap, 0, 0, image.width, image.height)
 
             val text = ocrEngine.recognizeText(finalBitmap)
-            val translatedText = translationEngine.translate(text)
             
-            OverlayManager.updateTranslation(translatedText)
+            // Переводим в фоновом потоке, чтобы не вешать интерфейс
+            serviceScope.launch(Dispatchers.Default) {
+                val translatedText = translationEngine.translate(text)
+                withContext(Dispatchers.Main) {
+                    OverlayManager.updateTranslation(translatedText)
+                }
+            }
 
         } catch (e: Exception) {
             e.printStackTrace()
