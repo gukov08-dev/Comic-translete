@@ -30,17 +30,17 @@ class ModelDownloader(private val context: Context) {
         try {
             withContext(Dispatchers.Main) { onProgress("Скачивание токенизатора...", 0) }
             downloadFile(tokenizerUrl, tokenizerFile) { p -> 
-                withContext(Dispatchers.Main) { onProgress("Токенизатор: $p%", p / 10) } // токенизатор маленький, даем 10%
+                withContext(Dispatchers.Main) { onProgress("Токенизатор: $p%", p / 10) }
             }
             
             withContext(Dispatchers.Main) { onProgress("Скачивание энкодера...", 10) }
             downloadFile(modelUrl, encoderFile) { p -> 
-                withContext(Dispatchers.Main) { onProgress("Энкодер: $p%", 10 + (p * 40 / 100)) } // энкодер 40%
+                withContext(Dispatchers.Main) { onProgress("Энкодер: $p%", 10 + (p * 40 / 100)) }
             }
             
             withContext(Dispatchers.Main) { onProgress("Скачивание декодера...", 50) }
             downloadFile(decoderUrl, decoderFile) { p -> 
-                withContext(Dispatchers.Main) { onProgress("Декодер: $p%", 50 + (p * 50 / 100)) } // декодер 50%
+                withContext(Dispatchers.Main) { onProgress("Декодер: $p%", 50 + (p * 50 / 100)) }
             }
             
             withContext(Dispatchers.Main) { onProgress("Готово!", 100) }
@@ -52,7 +52,8 @@ class ModelDownloader(private val context: Context) {
         }
     }
 
-    private fun downloadFile(urlString: String, destFile: File, onProgress: (Int) -> Unit) {
+    // Добавили suspend сюда
+    private suspend fun downloadFile(urlString: String, destFile: File, onProgress: suspend (Int) -> Unit) {
         val url = URL(urlString)
         val connection = url.openConnection() as HttpURLConnection
         connection.requestMethod = "GET"
