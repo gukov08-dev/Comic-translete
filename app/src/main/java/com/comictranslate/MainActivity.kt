@@ -1,9 +1,12 @@
 package com.comictranslate
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Button
@@ -11,14 +14,17 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var overlayManager: OverlayManager
     private lateinit var tvStatus: TextView
     private var isServiceRunning = false
 
-    // Лончер для запроса разрешения на захват экрана
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted -> }
+
     private val projectionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -27,7 +33,7 @@ class MainActivity : AppCompatActivity() {
                 putExtra("resultCode", result.resultCode)
                 putExtra("data", result.data)
             }
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 startForegroundService(intent)
             } else {
                 startService(intent)
@@ -43,10 +49,15 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        overlayManager = OverlayManager(this)
         tvStatus = findViewById(R.id.tvStatus)
         val btnOverlayPermission = findViewById<Button>(R.id.btnOverlayPermission)
         val btnStart = findViewById<Button>(R.id.btnStart)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
 
         btnOverlayPermission.setOnClickListener {
             if (!Settings.canDrawOverlays(this)) {
@@ -63,11 +74,10 @@ class MainActivity : AppCompatActivity() {
         btnStart.setOnClickListener {
             if (Settings.canDrawOverlays(this)) {
                 if (!isServiceRunning) {
-                    // Запрашиваем разрешение на запись экрана
                     val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                     projectionLauncher.launch(projectionManager.createScreenCaptureIntent())
                 } else {
-                    overlayManager.hide()
+                    OverlayManager.hide() // Используем статический вызов
                     stopService(Intent(this, ScreenCaptureService::class.java))
                     isServiceRunning = false
                     btnStart.text = "2. Запустить плавающую кнопку"
@@ -96,7 +106,6 @@ class MainActivity : AppCompatActivity() {
     
     override fun onDestroy() {
         super.onDestroy()
-        overlayManager.hide()
-        stopService(Intent(this, ScreenCaptureService::class.java))
+        // Сервис сам скроет кнопку при остановке
     }
 }
