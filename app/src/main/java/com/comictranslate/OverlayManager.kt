@@ -35,8 +35,10 @@ class OverlayManager(private val context: Context) {
     private var floatingButton: Button? = null
 
     @SuppressLint("ClickableViewAccessibility")
-    fun show() {
-        windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    fun show(serviceContext: Context) {
+    if (floatingButton != null) return // Уже показана
+    windowManager = serviceContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    // ... дальше весь остальной код (создание кнопки и текстового окна) без изменений ...
         
         // --- 1. Кнопка PER ---
         val button = Button(context).apply {
