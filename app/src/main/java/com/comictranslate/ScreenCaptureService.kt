@@ -59,7 +59,7 @@ class ScreenCaptureService : Service() {
                 if (translationEngine.isLoaded) {
                     OverlayManager.updateTranslation("Модели готовы! Нажмите PER для перевода.")
                     // Только теперь показываем кнопку PER
-                    OverlayManager.show(context = this@ScreenCaptureService)
+                    OverlayManager.show(this@ScreenCaptureService)
                 } else {
                     OverlayManager.updateTranslation("Ошибка: не хватило памяти для загрузки моделей.")
                 }
