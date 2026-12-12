@@ -80,7 +80,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startOverlay() {
-        overlayManager.show()
         isServiceRunning = true
         val btnStart = findViewById<Button>(R.id.btnStart)
         btnStart.text = "Остановить перевод"
