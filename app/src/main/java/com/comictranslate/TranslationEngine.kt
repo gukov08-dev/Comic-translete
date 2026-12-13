@@ -22,10 +22,13 @@ class TranslationEngine(private val context: Context) {
     fun init() {
         try {
             ortEnv = OrtEnvironment.getEnvironment()
-            // В функции init() замени эти три строки:
+            
+            // Объявляем modelDir здесь, чтобы он был доступен для всех файлов
+            val modelDir = File(context.filesDir, "models")
+            
+            // Имена файлов БЕЗ _quantized и _merged (как скачивает новый ModelDownloader)
             val encoderFile = File(modelDir, "encoder_model.onnx")
             val decoderFile = File(modelDir, "decoder_model.onnx")
-            val tokenizerFile = File(modelDir, "tokenizer.json")
             val tokenizerFile = File(modelDir, "tokenizer.json")
 
             if (encoderFile.exists() && decoderFile.exists() && tokenizerFile.exists()) {
@@ -39,7 +42,7 @@ class TranslationEngine(private val context: Context) {
                 errorMessage = ""
                 Log.d("TranslationEngine", "Модели и словарь успешно загружены")
             } else {
-                errorMessage = "Файлы моделей отсутствуют"
+                errorMessage = "Файлы моделей отсутствуют. Скачайте их заново."
             }
         } catch (e: Exception) {
             errorMessage = "Ошибка ONNX: ${e.message}"
@@ -125,12 +128,12 @@ class TranslationEngine(private val context: Context) {
                 )
                 encoder.run(encoderInputs).use { encoderResult ->
                     val encoderHiddenState = encoderResult[0] as OnnxTensor
-                    var generatedTokens = mutableListOf(65000L)
+                    var generatedTokens = mutableListOf(65000L) 
                     val maxLength = 100
                     var isFinished = false
 
                     for (i in 0 until maxLength) {
-                        if (isFinished) break // Вынесли break из лямбды наружу
+                        if (isFinished) break
 
                         val currentShape = longArrayOf(1, generatedTokens.size.toLong())
                         val decoderInputIds = generatedTokens.toLongArray()
