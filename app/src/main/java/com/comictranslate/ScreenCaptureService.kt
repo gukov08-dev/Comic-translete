@@ -26,6 +26,7 @@ class ScreenCaptureService : Service() {
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
             super.onStop()
+            OverlayManager.log("MediaProjection остановлен пользователем")
             virtualDisplay?.release()
             mediaProjection?.unregisterCallback(this)
             stopSelf()
@@ -34,30 +35,39 @@ class ScreenCaptureService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        ocrEngine = OcrEngine(this)
-        ocrEngine.init()
-        translationEngine = TranslationEngine(this)
-
-        // СРАЗУ показываем окно и кнопку, чтобы пользователь видел, что идет работа
-        OverlayManager.updateTranslation("Загрузка нейросети в память (10-15 сек)...")
         OverlayManager.show(this)
+        OverlayManager.log("Сервис запущен. Инициализация движков...")
 
-        // Загружаем модель СТРОГО в фоновом потоке
-        serviceScope.launch(Dispatchers.IO) {
-            translationEngine.init()
+        try {
+            ocrEngine = OcrEngine(this)
+            ocrEngine.init()
+            OverlayManager.log("OCR движок (Tesseract) загружен")
             
-            withContext(Dispatchers.Main) {
-                if (translationEngine.isLoaded) {
-                    OverlayManager.updateTranslation("Готово! Нажмите PER.")
-                } else {
-                    OverlayManager.updateTranslation("ОШИБКА ЗАГРУЗКИ: ${translationEngine.errorMessage}")
+            translationEngine = TranslationEngine(this)
+            
+            // Загружаем модель в фоне
+            serviceScope.launch(Dispatchers.IO) {
+                OverlayManager.log("Начинаем загрузку ONNX моделей в память...")
+                translationEngine.init()
+                
+                withContext(Dispatchers.Main) {
+                    if (translationEngine.isLoaded) {
+                        OverlayManager.log("Модели ONNX успешно загружены. Готов к работе.")
+                    } else {
+                        OverlayManager.log("ОШИБКА ЗАГРУЗКИ: ${translationEngine.errorMessage}")
+                    }
                 }
             }
+        } catch (e: Exception) {
+            OverlayManager.log("КРИТИЧЕСКАЯ ОШИБКА В ONCREATE: ${e.message}")
+            e.printStackTrace()
         }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForegroundService()
+        OverlayManager.log("onStartCommand: получение разрешений...")
+        
         val resultCode = intent?.getIntExtra("resultCode", 0) ?: 0
         val data = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent?.getParcelableExtra("data", Intent::class.java)
@@ -71,12 +81,16 @@ class ScreenCaptureService : Service() {
                 val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                 mediaProjection = projectionManager.getMediaProjection(resultCode, data)
                 mediaProjection?.registerCallback(projectionCallback, null)
+                OverlayManager.log("Создание VirtualDisplay...")
                 setupVirtualDisplay()
+                OverlayManager.log("VirtualDisplay создан успешно!")
             } catch (e: Exception) {
+                OverlayManager.log("ОШИБКА MEDIA PROJECTION: ${e.message}")
                 e.printStackTrace()
                 stopSelf()
             }
         } else {
+            OverlayManager.log("ОШИБКА: data == null")
             stopSelf()
         }
         return START_NOT_STICKY
@@ -109,18 +123,23 @@ class ScreenCaptureService : Service() {
                 while (isActive) {
                     if (OverlayManager.captureRequested) {
                         OverlayManager.captureRequested = false
+                        OverlayManager.log("Нажата кнопка PER. Захват кадра...")
                         captureAndProcess()
                     }
                     delay(100)
                 }
             }
         } catch (e: Exception) {
+            OverlayManager.log("ОШИБКА В SETUP VIRTUAL DISPLAY: ${e.message}")
             e.printStackTrace()
         }
     }
 
     private fun captureAndProcess() {
-        val image = imageReader?.acquireLatestImage() ?: return
+        val image = imageReader?.acquireLatestImage() ?: run {
+            OverlayManager.log("ОШИБКА: imageReader вернул null")
+            return
+        }
         try {
             val planes = image.planes
             val buffer = planes[0].buffer
@@ -130,20 +149,26 @@ class ScreenCaptureService : Service() {
             
             val bitmap = Bitmap.createBitmap(image.width + rowPadding / pixelStride, image.height, Bitmap.Config.ARGB_8888)
             bitmap.copyPixelsFromBuffer(buffer)
-
             val finalBitmap = Bitmap.createBitmap(bitmap, 0, 0, image.width, image.height)
 
+            OverlayManager.log("Кадр захвачен. Распознавание текста (OCR)...")
             val text = ocrEngine.recognizeText(finalBitmap)
+            OverlayManager.log("OCR завершен. Найдено символов: ${text.length}")
             
-            // Перевод в фоне
-            serviceScope.launch(Dispatchers.Default) {
-                val translatedText = translationEngine.translate(text)
-                withContext(Dispatchers.Main) {
-                    OverlayManager.updateTranslation(translatedText)
+            if (text.isNotBlank()) {
+                OverlayManager.log("Перевод в нейросети (займет пару секунд)...")
+                serviceScope.launch(Dispatchers.Default) {
+                    val translatedText = translationEngine.translate(text)
+                    withContext(Dispatchers.Main) {
+                        OverlayManager.updateTranslation(translatedText)
+                    }
                 }
+            } else {
+                OverlayManager.log("Текст не найден на экране.")
             }
 
         } catch (e: Exception) {
+            OverlayManager.log("ОШИБКА ОБРАБОТКИ: ${e.message}")
             e.printStackTrace()
         } finally {
             image.close()
@@ -168,6 +193,7 @@ class ScreenCaptureService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        OverlayManager.log("Сервис остановлен.")
         serviceScope.cancel()
         if (::ocrEngine.isInitialized) ocrEngine.release()
         if (::translationEngine.isInitialized) translationEngine.release()
