@@ -38,21 +38,20 @@ class ScreenCaptureService : Service() {
         ocrEngine.init()
         translationEngine = TranslationEngine(this)
 
-        // 1. СРАЗУ показываем окно и кнопку!
+        // СРАЗУ показываем окно и кнопку, чтобы пользователь видел, что идет работа
         OverlayManager.updateTranslation("Загрузка нейросети в память (10-15 сек)...")
         OverlayManager.show(this)
 
-        // 2. Загружаем модель в фоне
-        serviceScope.launch {
-            delay(500) // Даем UI отрисоваться
-            withContext(Dispatchers.Default) {
-                translationEngine.init()
-            }
-
-            if (translationEngine.isLoaded) {
-                OverlayManager.updateTranslation("Готово! Нажмите PER.")
-            } else {
-                OverlayManager.updateTranslation("ОШИБКА ЗАГРУЗКИ: ${translationEngine.errorMessage}")
+        // Загружаем модель СТРОГО в фоновом потоке
+        serviceScope.launch(Dispatchers.IO) {
+            translationEngine.init()
+            
+            withContext(Dispatchers.Main) {
+                if (translationEngine.isLoaded) {
+                    OverlayManager.updateTranslation("Готово! Нажмите PER.")
+                } else {
+                    OverlayManager.updateTranslation("ОШИБКА ЗАГРУЗКИ: ${translationEngine.errorMessage}")
+                }
             }
         }
     }
@@ -136,6 +135,7 @@ class ScreenCaptureService : Service() {
 
             val text = ocrEngine.recognizeText(finalBitmap)
             
+            // Перевод в фоне
             serviceScope.launch(Dispatchers.Default) {
                 val translatedText = translationEngine.translate(text)
                 withContext(Dispatchers.Main) {
