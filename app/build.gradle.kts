@@ -48,9 +48,6 @@ dependencies {
     // OCR
     implementation("cz.adaptech.tesseract4android:tesseract4android:4.6.0")
     
-    // ONNX Runtime
+    // ONNX Runtime (без токенизатора HuggingFace)
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.17.1")
-    
-    // Токенизатор HuggingFace для работы с нейросетью
-    implementation("ai.djl.huggingface:tokenizers:0.28.0")
 }
