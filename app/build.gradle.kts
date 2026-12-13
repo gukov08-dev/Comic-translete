@@ -45,6 +45,9 @@ dependencies {
     
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
     
+    // Добавляем эту библиотеку для await()
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.7.3")
+    
     // OCR
     implementation("cz.adaptech.tesseract4android:tesseract4android:4.6.0")
     
