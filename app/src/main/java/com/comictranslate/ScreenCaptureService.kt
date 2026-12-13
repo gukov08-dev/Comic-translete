@@ -45,19 +45,19 @@ class ScreenCaptureService : Service() {
             
             translationEngine = TranslationEngine(this)
             
-            // Загружаем модель в фоне
-            serviceScope.launch(Dispatchers.IO) {
-                OverlayManager.log("Начинаем загрузку ONNX моделей в память...")
-                translationEngine.init()
-                
-                withContext(Dispatchers.Main) {
-                    if (translationEngine.isLoaded) {
-                        OverlayManager.log("Модели ONNX успешно загружены. Готов к работе.")
-                    } else {
-                        OverlayManager.log("ОШИБКА ЗАГРУЗКИ: ${translationEngine.errorMessage}")
-                    }
-                }
-            }
+            // Загружаем модель ML Kit в фоне
+serviceScope.launch(Dispatchers.IO) {
+    OverlayManager.log("Загрузка модели перевода Google ML Kit...")
+    translationEngine.init()
+    
+    withContext(Dispatchers.Main) {
+        if (translationEngine.isLoaded) {
+            OverlayManager.log("Модель ML Kit готова! Нажмите PER.")
+        } else {
+            OverlayManager.log("ОШИБКА: ${translationEngine.errorMessage}")
+        }
+    }
+}
         } catch (e: Exception) {
             OverlayManager.log("КРИТИЧЕСКАЯ ОШИБКА В ONCREATE: ${e.message}")
             e.printStackTrace()
@@ -158,11 +158,11 @@ class ScreenCaptureService : Service() {
             if (text.isNotBlank()) {
                 OverlayManager.log("Перевод в нейросети (займет пару секунд)...")
                 serviceScope.launch(Dispatchers.Default) {
-                    val translatedText = translationEngine.translate(text)
-                    withContext(Dispatchers.Main) {
-                        OverlayManager.updateTranslation(translatedText)
-                    }
-                }
+    val translatedText = translationEngine.translate(text) 
+    withContext(Dispatchers.Main) {
+        OverlayManager.updateTranslation(translatedText)
+    }
+}
             } else {
                 OverlayManager.log("Текст не найден на экране.")
             }
