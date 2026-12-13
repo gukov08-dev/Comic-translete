@@ -34,23 +34,33 @@ class ScreenCaptureService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        ocrEngine = OcrEngine(this)
-        ocrEngine.init()
-        translationEngine = TranslationEngine(this)
+        try {
+            ocrEngine = OcrEngine(this)
+            ocrEngine.init()
+            translationEngine = TranslationEngine(this)
 
-        serviceScope.launch {
-            // Принудительно показываем окно с текстом загрузки
-            OverlayManager.updateTranslation("Загрузка нейросети в память (10-15 сек)...")
-            delay(500) 
+            serviceScope.launch {
+                OverlayManager.updateTranslation("Загрузка нейросети в память (10-15 сек)...")
+                delay(500) 
 
-            withContext(Dispatchers.Default) {
-                translationEngine.init()
+                withContext(Dispatchers.Default) {
+                    translationEngine.init()
+                }
+
+                if (translationEngine.isLoaded) {
+                    OverlayManager.updateTranslation("Готово! Нажмите PER.")
+                    OverlayManager.show(this@ScreenCaptureService)
+                } else {
+                    OverlayManager.updateTranslation("ОШИБКА ЗАГРУЗКИ: ${translationEngine.errorMessage}")
+                }
             }
-            if (translationEngine.isLoaded) {
-    OverlayManager.updateTranslation("Готово! Нажмите PER.")
-    OverlayManager.show(this@ScreenCaptureService)
-} else {
-    OverlayManager.updateTranslation("ОШИБКА: ${translationEngine.errorMessage}")
+        } catch (e: Exception) {
+            e.printStackTrace()
+            // Принудительно показываем окно с ошибкой
+            serviceScope.launch {
+                OverlayManager.updateTranslation("КРИТИЧЕСКАЯ ОШИБКА СЕРВИСА: ${e.message}")
+                // Передаем фейковый контекст, чтобы окно точно появилось
+                OverlayManager.show(this@ScreenCaptureService) 
             }
         }
     }
@@ -82,35 +92,39 @@ class ScreenCaptureService : Service() {
     }
 
     private fun setupVirtualDisplay() {
-        val windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        val metrics = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val bounds = windowManager.currentWindowMetrics.bounds
-            android.util.DisplayMetrics().apply {
-                widthPixels = bounds.width()
-                heightPixels = bounds.height()
-                densityDpi = resources.displayMetrics.densityDpi
-            }
-        } else {
-            resources.displayMetrics
-        }
-
-        imageReader = ImageReader.newInstance(metrics.widthPixels, metrics.heightPixels, PixelFormat.RGBA_8888, 2)
-        
-        virtualDisplay = mediaProjection?.createVirtualDisplay(
-            "ScreenCapture",
-            metrics.widthPixels, metrics.heightPixels, metrics.densityDpi,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-            imageReader?.surface, null, null
-        )
-
-        serviceScope.launch {
-            while (isActive) {
-                if (OverlayManager.captureRequested) {
-                    OverlayManager.captureRequested = false
-                    captureAndProcess()
+        try {
+            val windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+            val metrics = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val bounds = windowManager.currentWindowMetrics.bounds
+                android.util.DisplayMetrics().apply {
+                    widthPixels = bounds.width()
+                    heightPixels = bounds.height()
+                    densityDpi = resources.displayMetrics.densityDpi
                 }
-                delay(100)
+            } else {
+                resources.displayMetrics
             }
+
+            imageReader = ImageReader.newInstance(metrics.widthPixels, metrics.heightPixels, PixelFormat.RGBA_8888, 2)
+            
+            virtualDisplay = mediaProjection?.createVirtualDisplay(
+                "ScreenCapture",
+                metrics.widthPixels, metrics.heightPixels, metrics.densityDpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                imageReader?.surface, null, null
+            )
+
+            serviceScope.launch {
+                while (isActive) {
+                    if (OverlayManager.captureRequested) {
+                        OverlayManager.captureRequested = false
+                        captureAndProcess()
+                    }
+                    delay(100)
+                }
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
         }
     }
 
@@ -163,8 +177,8 @@ class ScreenCaptureService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         serviceScope.cancel()
-        ocrEngine.release()
-        translationEngine.release()
+        if (::ocrEngine.isInitialized) ocrEngine.release()
+        if (::translationEngine.isInitialized) translationEngine.release()
         virtualDisplay?.release()
         mediaProjection?.unregisterCallback(projectionCallback)
         mediaProjection?.stop()
