@@ -46,13 +46,11 @@ class ScreenCaptureService : Service() {
             withContext(Dispatchers.Default) {
                 translationEngine.init()
             }
-
             if (translationEngine.isLoaded) {
-                OverlayManager.updateTranslation("Готово! Нажмите PER.")
-                OverlayManager.show(this@ScreenCaptureService)
-            } else {
-                // Если упало - пишем в окно
-                OverlayManager.updateTranslation("ОШИБКА: Модели не загрузились в память. Возможно, не хватает ОЗУ.")
+    OverlayManager.updateTranslation("Готово! Нажмите PER.")
+    OverlayManager.show(this@ScreenCaptureService)
+} else {
+    OverlayManager.updateTranslation("ОШИБКА: ${translationEngine.errorMessage}")
             }
         }
     }
