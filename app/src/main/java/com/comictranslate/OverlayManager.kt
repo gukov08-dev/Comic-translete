@@ -21,15 +21,34 @@ class OverlayManager {
         var captureRequested = false
         
         private var translationView: TextView? = null
+        private var scrollView: ScrollView? = null
         private var windowManager: WindowManager? = null
         private var textWindowView: View? = null
         private var floatingButton: Button? = null
+        private val logBuffer = StringBuilder()
+
+        fun log(message: String) {
+            logBuffer.append(message).append("\n")
+            // Ограничиваем лог последними 100 строками
+            val lines = logBuffer.lines()
+            if (lines.size > 100) {
+                val newLog = lines.takeLast(100).joinToString("\n")
+                logBuffer.setLength(0)
+                logBuffer.append(newLog)
+            }
+            
+            translationView?.post {
+                translationView?.text = logBuffer.toString()
+                textWindowView?.visibility = View.VISIBLE
+                scrollView?.post { scrollView?.fullScroll(View.FOCUS_DOWN) }
+            }
+        }
 
         fun updateTranslation(text: String) {
-            translationView?.post {
-                translationView?.text = text
-                textWindowView?.visibility = View.VISIBLE
-            }
+            // Очищаем старые логи перед новым переводом
+            logBuffer.setLength(0)
+            log("--- Новый перевод ---")
+            log(text)
         }
 
         @SuppressLint("ClickableViewAccessibility")
@@ -92,7 +111,6 @@ class OverlayManager {
                             if (!isDrag) {
                                 button.text = "WAIT"
                                 button.isEnabled = false
-                                translationView?.text = "Распознавание..."
                                 captureRequested = true
                                 button.postDelayed({
                                     button.text = "PER"
@@ -108,7 +126,7 @@ class OverlayManager {
 
             windowManager?.addView(button, paramsBtn)
 
-            // --- 2. Окно перевода ---
+            // --- 2. Окно логов/перевода ---
             val container = LinearLayout(serviceContext).apply {
                 orientation = LinearLayout.VERTICAL
                 setBackgroundColor(0xDD000000.toInt())
@@ -133,16 +151,16 @@ class OverlayManager {
 
             translationView = TextView(serviceContext).apply {
                 setTextColor(Color.WHITE)
-                textSize = 16f
+                textSize = 12f
                 typeface = Typeface.MONOSPACE
-                text = "Здесь будет перевод..."
+                text = "Ожидание..."
             }
 
-            val scrollView = ScrollView(serviceContext).apply {
+            scrollView = ScrollView(serviceContext).apply {
                 addView(translationView)
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
-                    0, 1f
+                    600 // Ограничиваем высоту лога, чтобы не перекрывать весь экран
                 )
             }
 
@@ -172,6 +190,8 @@ class OverlayManager {
             floatingButton = null
             textWindowView = null
             translationView = null
+            scrollView = null
+            logBuffer.setLength(0)
         }
     }
 }
