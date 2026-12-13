@@ -10,50 +10,54 @@ import java.net.URL
 
 class ModelDownloader(private val context: Context) {
 
-    private val modelUrl = "https://huggingface.co/Xenova/opus-mt-en-ru/resolve/main/onnx/encoder_model_quantized.onnx"
-    private val decoderUrl = "https://huggingface.co/Xenova/opus-mt-en-ru/resolve/main/onnx/decoder_model_merged_quantized.onnx"
+    // ИЗМЕНЕННЫЕ ССЫЛКИ (без _merged и без _quantized)
+    private val modelUrl = "https://huggingface.co/Xenova/opus-mt-en-ru/resolve/main/onnx/encoder_model.onnx"
+    private val decoderUrl = "https://huggingface.co/Xenova/opus-mt-en-ru/resolve/main/onnx/decoder_model.onnx"
     private val tokenizerUrl = "https://huggingface.co/Xenova/opus-mt-en-ru/resolve/main/tokenizer.json"
 
-    suspend fun downloadIfNeeded(onProgress: (String, Int) -> Unit): Boolean = withContext(Dispatchers.IO) {
+    suspend fun downloadIfNeeded(onProgress: suspend (String, Int) -> Unit): Boolean = withContext(Dispatchers.IO) {
         val modelDir = File(context.filesDir, "models")
         if (!modelDir.exists()) modelDir.mkdirs()
 
-        val encoderFile = File(modelDir, "encoder_model_quantized.onnx")
-        val decoderFile = File(modelDir, "decoder_model_merged_quantized.onnx")
+        val encoderFile = File(modelDir, "encoder_model.onnx")
+        val decoderFile = File(modelDir, "decoder_model.onnx")
         val tokenizerFile = File(modelDir, "tokenizer.json")
 
+        // Удаляем старые файлы, если они есть, чтобы не занимать место
+        File(modelDir, "encoder_model_quantized.onnx").delete()
+        File(modelDir, "decoder_model_merged_quantized.onnx").delete()
+
         if (encoderFile.exists() && decoderFile.exists() && tokenizerFile.exists()) {
-            withContext(Dispatchers.Main) { onProgress("Модели уже скачаны", 100) }
+            onProgress("Модели уже скачаны", 100)
             return@withContext true
         }
 
         try {
-            withContext(Dispatchers.Main) { onProgress("Скачивание токенизатора...", 0) }
+            onProgress("Скачивание токенизатора...", 0)
             downloadFile(tokenizerUrl, tokenizerFile) { p -> 
-                withContext(Dispatchers.Main) { onProgress("Токенизатор: $p%", p / 10) }
+                kotlinx.coroutines.runBlocking { onProgress("Токенизатор: $p%", p / 10) }
             }
             
-            withContext(Dispatchers.Main) { onProgress("Скачивание энкодера...", 10) }
+            onProgress("Скачивание энкодера (80 МБ)...", 10)
             downloadFile(modelUrl, encoderFile) { p -> 
-                withContext(Dispatchers.Main) { onProgress("Энкодер: $p%", 10 + (p * 40 / 100)) }
+                kotlinx.coroutines.runBlocking { onProgress("Энкодер: $p%", 10 + (p * 40 / 100)) }
             }
             
-            withContext(Dispatchers.Main) { onProgress("Скачивание декодера...", 50) }
+            onProgress("Скачивание декодера (80 МБ)...", 50)
             downloadFile(decoderUrl, decoderFile) { p -> 
-                withContext(Dispatchers.Main) { onProgress("Декодер: $p%", 50 + (p * 50 / 100)) }
+                kotlinx.coroutines.runBlocking { onProgress("Декодер: $p%", 50 + (p * 50 / 100)) }
             }
             
-            withContext(Dispatchers.Main) { onProgress("Готово!", 100) }
+            onProgress("Готово!", 100)
             true
         } catch (e: Exception) {
             e.printStackTrace()
-            withContext(Dispatchers.Main) { onProgress("Ошибка: ${e.message}", 0) }
+            onProgress("Ошибка: ${e.message}", 0)
             false
         }
     }
 
-    // Добавили suspend сюда
-    private suspend fun downloadFile(urlString: String, destFile: File, onProgress: suspend (Int) -> Unit) {
+    private fun downloadFile(urlString: String, destFile: File, onProgress: (Int) -> Unit) {
         val url = URL(urlString)
         val connection = url.openConnection() as HttpURLConnection
         connection.requestMethod = "GET"
