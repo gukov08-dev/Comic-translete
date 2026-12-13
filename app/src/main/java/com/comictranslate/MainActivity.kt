@@ -36,19 +36,24 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == RESULT_OK && result.data != null) {
+            Toast.makeText(this, "Разрешение получено, запускаем сервис...", Toast.LENGTH_SHORT).show()
             val intent = Intent(this, ScreenCaptureService::class.java).apply {
                 putExtra("resultCode", result.resultCode)
                 putExtra("data", result.data)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                startForegroundService(intent)
-            } else {
-                startService(intent)
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    startForegroundService(intent)
+                } else {
+                    startService(intent)
+                }
+                Toast.makeText(this, "Сервис запущен!", Toast.LENGTH_SHORT).show()
+                startOverlay()
+            } catch (e: Exception) {
+                Toast.makeText(this, "Ошибка запуска: ${e.message}", Toast.LENGTH_LONG).show()
             }
-            Toast.makeText(this, "Разрешение на захват получено!", Toast.LENGTH_SHORT).show()
-            startOverlay()
         } else {
-            Toast.makeText(this, "Без разрешения захвата экрана перевод невозможен", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Отменено пользователем", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -98,7 +103,6 @@ class MainActivity : AppCompatActivity() {
                 if (success) {
                     btnStart.isEnabled = true
                     btnDownloadModels.text = "Модели скачаны ✅"
-                    Toast.makeText(this@MainActivity, "Теперь можно запускать перевод!", Toast.LENGTH_LONG).show()
                 } else {
                     btnDownloadModels.isEnabled = true
                     progressBar.visibility = ProgressBar.GONE
@@ -109,6 +113,7 @@ class MainActivity : AppCompatActivity() {
 
         btnStart.setOnClickListener {
             if (!isServiceRunning) {
+                Toast.makeText(this, "Запрос разрешения на захват экрана...", Toast.LENGTH_SHORT).show()
                 val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                 projectionLauncher.launch(projectionManager.createScreenCaptureIntent())
             } else {
