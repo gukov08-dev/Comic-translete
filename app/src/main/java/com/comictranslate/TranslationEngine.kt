@@ -22,9 +22,10 @@ class TranslationEngine(private val context: Context) {
     fun init() {
         try {
             ortEnv = OrtEnvironment.getEnvironment()
-            val modelDir = File(context.filesDir, "models")
-            val encoderFile = File(modelDir, "encoder_model_quantized.onnx")
-            val decoderFile = File(modelDir, "decoder_model_merged_quantized.onnx")
+            // В функции init() замени эти три строки:
+            val encoderFile = File(modelDir, "encoder_model.onnx")
+            val decoderFile = File(modelDir, "decoder_model.onnx")
+            val tokenizerFile = File(modelDir, "tokenizer.json")
             val tokenizerFile = File(modelDir, "tokenizer.json")
 
             if (encoderFile.exists() && decoderFile.exists() && tokenizerFile.exists()) {
