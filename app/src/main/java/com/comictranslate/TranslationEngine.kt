@@ -14,7 +14,8 @@ class TranslationEngine(private val context: Context) {
     private var encoderSession: OrtSession? = null
     private var decoderSession: OrtSession? = null
     private var tokenizer: HuggingFaceTokenizer? = null
-    var isLoaded = false // Флаг, загрузились ли модели
+    var isLoaded = false
+    var errorMessage = "Неизвестная ошибка" // Будем хранить текст ошибки здесь
 
     fun init() {
         try {
@@ -31,14 +32,19 @@ class TranslationEngine(private val context: Context) {
                 tokenizer = HuggingFaceTokenizer.newInstance(tokenizerFile.toPath())
                 Log.d("TranslationEngine", "Модели ONNX успешно загружены в память")
                 isLoaded = true
+                errorMessage = ""
             } else {
-                Log.e("TranslationEngine", "Файлы моделей отсутствуют на диске")
+                errorMessage = "Файлы моделей отсутствуют на диске"
+                Log.e("TranslationEngine", errorMessage)
             }
         } catch (e: Exception) {
+            errorMessage = "Ошибка ONNX: ${e.message}"
             Log.e("TranslationEngine", "КРИТИЧЕСКАЯ ОШИБКА загрузки ONNX", e)
             isLoaded = false
         }
     }
+
+    // ... (остальной код translate, translateSentence и release оставляем без изменений) ...
 
     fun translate(text: String): String {
         if (text.isBlank()) return ""
