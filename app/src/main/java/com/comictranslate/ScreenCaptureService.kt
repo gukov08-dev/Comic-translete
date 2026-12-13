@@ -39,8 +39,9 @@ class ScreenCaptureService : Service() {
         translationEngine = TranslationEngine(this)
 
         serviceScope.launch {
-            OverlayManager.updateTranslation("Загрузка нейросети в память...")
-            delay(500) // Даем время UI отрисоваться
+            // Принудительно показываем окно с текстом загрузки
+            OverlayManager.updateTranslation("Загрузка нейросети в память (10-15 сек)...")
+            delay(500) 
 
             withContext(Dispatchers.Default) {
                 translationEngine.init()
@@ -50,7 +51,8 @@ class ScreenCaptureService : Service() {
                 OverlayManager.updateTranslation("Готово! Нажмите PER.")
                 OverlayManager.show(this@ScreenCaptureService)
             } else {
-                OverlayManager.updateTranslation("Ошибка: модели не скачаны. Выйдите и скачайте их в приложении.")
+                // Если упало - пишем в окно
+                OverlayManager.updateTranslation("ОШИБКА: Модели не загрузились в память. Возможно, не хватает ОЗУ.")
             }
         }
     }
