@@ -43,7 +43,6 @@ class TranslationEngine(private val context: Context) {
         if (!isLoaded || translator == null) return "[Ошибка: Модель не загружена]"
 
         try {
-            // Разбиваем текст на предложения для лучшего качества
             val sentences = text.split(".", "!", "?", "\n").filter { it.isNotBlank() }
             val result = StringBuilder()
 
