@@ -34,33 +34,25 @@ class ScreenCaptureService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        try {
-            ocrEngine = OcrEngine(this)
-            ocrEngine.init()
-            translationEngine = TranslationEngine(this)
+        ocrEngine = OcrEngine(this)
+        ocrEngine.init()
+        translationEngine = TranslationEngine(this)
 
-            serviceScope.launch {
-                OverlayManager.updateTranslation("Загрузка нейросети в память (10-15 сек)...")
-                delay(500) 
+        // 1. СРАЗУ показываем окно и кнопку!
+        OverlayManager.updateTranslation("Загрузка нейросети в память (10-15 сек)...")
+        OverlayManager.show(this)
 
-                withContext(Dispatchers.Default) {
-                    translationEngine.init()
-                }
-
-                if (translationEngine.isLoaded) {
-                    OverlayManager.updateTranslation("Готово! Нажмите PER.")
-                    OverlayManager.show(this@ScreenCaptureService)
-                } else {
-                    OverlayManager.updateTranslation("ОШИБКА ЗАГРУЗКИ: ${translationEngine.errorMessage}")
-                }
+        // 2. Загружаем модель в фоне
+        serviceScope.launch {
+            delay(500) // Даем UI отрисоваться
+            withContext(Dispatchers.Default) {
+                translationEngine.init()
             }
-        } catch (e: Exception) {
-            e.printStackTrace()
-            // Принудительно показываем окно с ошибкой
-            serviceScope.launch {
-                OverlayManager.updateTranslation("КРИТИЧЕСКАЯ ОШИБКА СЕРВИСА: ${e.message}")
-                // Передаем фейковый контекст, чтобы окно точно появилось
-                OverlayManager.show(this@ScreenCaptureService) 
+
+            if (translationEngine.isLoaded) {
+                OverlayManager.updateTranslation("Готово! Нажмите PER.")
+            } else {
+                OverlayManager.updateTranslation("ОШИБКА ЗАГРУЗКИ: ${translationEngine.errorMessage}")
             }
         }
     }
