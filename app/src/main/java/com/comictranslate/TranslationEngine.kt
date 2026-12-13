@@ -32,7 +32,6 @@ class TranslationEngine(private val context: Context) {
                 encoderSession = ortEnv?.createSession(encoderFile.absolutePath)
                 decoderSession = ortEnv?.createSession(decoderFile.absolutePath)
                 
-                // Загружаем словарь из tokenizer.json вручную
                 loadVocab(tokenizerFile)
                 
                 isLoaded = true
@@ -93,16 +92,12 @@ class TranslationEngine(private val context: Context) {
 
     private fun tokenize(text: String): List<Long> {
         val tokens = mutableListOf<Long>()
-        // Простая токенизация по словам (для базовой работы)
-        // В реальном SentencePiece алгоритм сложнее, но для теста сойдет
         val words = text.toLowerCase().split(" ", ".", ",", "!", "?").filter { it.isNotBlank() }
         for (word in words) {
-            // Ищем слово в словаре. Если нет - разбиваем на символы
             val tokenId = vocab[word] ?: vocab["▁$word"] ?: vocab["$word</w>"]
             if (tokenId != null) {
                 tokens.add(tokenId)
             } else {
-                // Разбиваем на символы, если слово неизвестно
                 for (char in word) {
                     val charId = vocab[char.toString()]
                     if (charId != null) tokens.add(charId)
@@ -115,14 +110,12 @@ class TranslationEngine(private val context: Context) {
     private fun translateSentence(sentence: String, encoder: OrtSession, decoder: OrtSession): String {
         val env = ortEnv ?: return ""
         
-        // 1. Токенизация
         val inputIds = tokenize(sentence).toLongArray()
         if (inputIds.isEmpty()) return ""
         
         val attentionMask = LongArray(inputIds.size) { 1L }
         val shape = longArrayOf(1, inputIds.size.toLong())
         
-        // 2. Прогон через Энкодер
         OnnxTensor.createTensor(env, LongBuffer.wrap(inputIds), shape).use { inputIdsTensor ->
             OnnxTensor.createTensor(env, LongBuffer.wrap(attentionMask), shape).use { attentionMaskTensor ->
                 val encoderInputs = mapOf(
@@ -131,12 +124,13 @@ class TranslationEngine(private val context: Context) {
                 )
                 encoder.run(encoderInputs).use { encoderResult ->
                     val encoderHiddenState = encoderResult[0] as OnnxTensor
-
-                    // 3. Генерация текста
-                    var generatedTokens = mutableListOf(65000L) // pad_token
+                    var generatedTokens = mutableListOf(65000L)
                     val maxLength = 100
+                    var isFinished = false
 
                     for (i in 0 until maxLength) {
+                        if (isFinished) break // Вынесли break из лямбды наружу
+
                         val currentShape = longArrayOf(1, generatedTokens.size.toLong())
                         val decoderInputIds = generatedTokens.toLongArray()
 
@@ -164,12 +158,13 @@ class TranslationEngine(private val context: Context) {
                                 }
 
                                 generatedTokens.add(maxIndex.toLong())
-                                if (maxIndex == 0 || maxIndex == 1) break // eos_token
+                                if (maxIndex == 0 || maxIndex == 1) {
+                                    isFinished = true
+                                }
                             }
                         }
                     }
 
-                    // 4. Декодируем обратно
                     val outputText = StringBuilder()
                     for (token in generatedTokens.drop(1)) {
                         val word = reverseVocab[token]
