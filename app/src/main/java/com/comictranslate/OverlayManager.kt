@@ -4,14 +4,13 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 
 class OverlayManager {
@@ -20,23 +19,56 @@ class OverlayManager {
         @Volatile
         var captureRequested = false
 
-        private var translationView: TextView? = null
-        private var scrollView: ScrollView? = null
         private var windowManager: WindowManager? = null
-        private var textWindowView: View? = null
         private var floatingButton: Button? = null
+        private val translationViews = mutableListOf<View>()
+        private var infoTextView: TextView? = null
 
-        // Логи только в системный лог, не на экран
         fun log(message: String) {
             android.util.Log.d("ComicTranslate", message)
         }
 
+        // Показываем текстовое сообщение (например, "Текст не найден")
         fun updateTranslation(text: String) {
-            translationView?.post {
-                translationView?.text = text
-                textWindowView?.visibility = View.VISIBLE
-                scrollView?.post { scrollView?.fullScroll(View.FOCUS_DOWN) }
+            infoTextView?.post { infoTextView?.text = text }
+        }
+
+        // Показываем перевод поверх координат блоков
+        fun showBlocks(serviceContext: Context, blocks: List<Pair<Rect, String>>) {
+            val wm = serviceContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            translationViews.forEach { try { wm.removeView(it) } catch (e: Exception) {} }
+            translationViews.clear()
+
+            for ((rect, text) in blocks) {
+                if (text.isBlank()) continue
+                val textView = TextView(serviceContext).apply {
+                    this.text = text
+                    setTextColor(Color.WHITE)
+                    textSize = 14f
+                    typeface = Typeface.SANS_SERIF
+                    setBackgroundColor(0xCC000000.toInt())
+                    setPadding(12, 6, 12, 6)
+                    maxLines = 4
+                }
+                val params = WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                    PixelFormat.TRANSLUCENT
+                )
+                params.gravity = Gravity.TOP or Gravity.START
+                params.x = rect.left
+                params.y = rect.top
+                wm.addView(textView, params)
+                translationViews.add(textView)
             }
+        }
+
+        fun clearBlocks(serviceContext: Context) {
+            val wm = serviceContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            translationViews.forEach { try { wm.removeView(it) } catch (e: Exception) {} }
+            translationViews.clear()
         }
 
         @SuppressLint("ClickableViewAccessibility")
@@ -45,7 +77,7 @@ class OverlayManager {
 
             windowManager = serviceContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
-            // --- 1. Кнопка PER ---
+            // Кнопка PER
             val button = Button(serviceContext).apply {
                 text = "PER"
                 textSize = 14f
@@ -103,7 +135,7 @@ class OverlayManager {
                                 button.postDelayed({
                                     button.text = "PER"
                                     button.isEnabled = true
-                                }, 1000)
+                                }, 1500)
                             }
                             return true
                         }
@@ -114,68 +146,35 @@ class OverlayManager {
 
             windowManager?.addView(button, paramsBtn)
 
-            // --- 2. Компактное окно перевода ---
-            val container = LinearLayout(serviceContext).apply {
-                orientation = LinearLayout.VERTICAL
-                setBackgroundColor(0xDD000000.toInt())
-                setPadding(16, 16, 16, 16)
-            }
-
-            val closeBtn = Button(serviceContext).apply {
-                text = "X"
-                textSize = 14f
-                setBackgroundColor(Color.RED)
+            // Небольшое информационное окно снизу (для статусов)
+            infoTextView = TextView(serviceContext).apply {
                 setTextColor(Color.WHITE)
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { gravity = Gravity.END }
-                setOnClickListener { textWindowView?.visibility = View.GONE }
+                textSize = 13f
+                setBackgroundColor(0xAA000000.toInt())
+                setPadding(16, 8, 16, 8)
+                text = "Нажмите PER для перевода"
             }
-
-            translationView = TextView(serviceContext).apply {
-                setTextColor(Color.WHITE)
-                textSize = 15f
-                typeface = Typeface.SANS_SERIF
-                text = "Нажмите PER для перевода..."
-                setPadding(0, 8, 0, 0)
-            }
-
-            scrollView = ScrollView(serviceContext).apply {
-                addView(translationView)
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    400 // Ограничиваем высоту окна
-                )
-            }
-
-            container.addView(closeBtn)
-            container.addView(scrollView)
-
-            val paramsText = WindowManager.LayoutParams(
-                WindowManager.LayoutParams.MATCH_PARENT,
+            val paramsInfo = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
                 PixelFormat.TRANSLUCENT
             )
-            paramsText.gravity = Gravity.BOTTOM
-            paramsText.y = 80
-
-            textWindowView = container
-            textWindowView?.visibility = View.GONE
-            windowManager?.addView(textWindowView, paramsText)
+            paramsInfo.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            paramsInfo.y = 60
+            windowManager?.addView(infoTextView, paramsInfo)
         }
 
         fun hide() {
             windowManager?.let { wm ->
                 floatingButton?.let { try { wm.removeView(it) } catch (e: Exception) {} }
-                textWindowView?.let { try { wm.removeView(it) } catch (e: Exception) {} }
+                infoTextView?.let { try { wm.removeView(it) } catch (e: Exception) {} }
+                translationViews.forEach { try { wm.removeView(it) } catch (e: Exception) {} }
             }
             floatingButton = null
-            textWindowView = null
-            translationView = null
-            scrollView = null
+            infoTextView = null
+            translationViews.clear()
         }
     }
 }
