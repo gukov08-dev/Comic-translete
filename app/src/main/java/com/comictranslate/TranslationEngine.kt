@@ -22,18 +22,13 @@ class TranslationEngine(private val context: Context) {
                 .build()
             translator = Translation.getClient(options)
 
-            val conditions = DownloadConditions.Builder()
-                .build()
-            
-            Log.d("TranslationEngine", "Начинаем скачивание модели перевода ML Kit...")
+            val conditions = DownloadConditions.Builder().build()
             translator?.downloadModelIfNeeded(conditions)?.await()
-            Log.d("TranslationEngine", "Модель ML Kit успешно скачана и готова к работе")
-            
+
             isLoaded = true
             errorMessage = ""
         } catch (e: Exception) {
             errorMessage = "Ошибка ML Kit: ${e.message}"
-            Log.e("TranslationEngine", "Ошибка загрузки ML Kit", e)
             isLoaded = false
         }
     }
@@ -43,16 +38,13 @@ class TranslationEngine(private val context: Context) {
         if (!isLoaded || translator == null) return "[Ошибка: Модель не загружена]"
 
         try {
-            val sentences = text.split(".", "!", "?", "\n").filter { it.isNotBlank() }
-            val result = StringBuilder()
-
-            for (sentence in sentences) {
-                val translated = translator?.translate(sentence)?.await() ?: ""
-                result.append(translated).append("\n")
-            }
-            return result.toString().trim()
+            // 1. Предобработка глоссарием
+            val pre = Glossary.applyPre(text)
+            // 2. Перевод
+            val translated = translator?.translate(pre)?.await() ?: ""
+            // 3. Постобработка
+            return Glossary.applyPost(translated).trim()
         } catch (e: Exception) {
-            Log.e("TranslationEngine", "Ошибка перевода", e)
             return "Ошибка перевода: ${e.message}"
         }
     }
