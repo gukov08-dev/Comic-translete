@@ -2,7 +2,6 @@ package com.comictranslate
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
@@ -39,11 +38,9 @@ class OverlayManager {
         fun showBlocks(serviceContext: Context, blocks: List<Pair<Rect, String>>) {
             val wm = serviceContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
-            // Очистить старые
             translationViews.forEach { try { overlayContainer?.removeView(it) } catch (e: Exception) {} }
             translationViews.clear()
 
-            // Создать контейнер (один раз)
             if (overlayContainer == null) {
                 val container = FrameLayout(serviceContext)
                 val params = WindowManager.LayoutParams(
@@ -61,17 +58,6 @@ class OverlayManager {
 
             val container = overlayContainer ?: return
 
-            // Определяем ориентацию
-            val orientation = serviceContext.resources.configuration.orientation
-            val dm = serviceContext.resources.displayMetrics
-            val screenW = dm.widthPixels
-            val screenH = dm.heightPixels
-            val isLandscape = orientation == Configuration.ORIENTATION_LANDSCAPE
-
-            // Если ландшафт, но ширина меньше высоты — экран "перевёрнут" относительно физического
-            // В этом случае нужно поменять оси местами и инвертировать
-            val needRotate = isLandscape && screenW < screenH
-
             for ((rect, text) in blocks) {
                 if (text.isBlank()) continue
 
@@ -88,17 +74,9 @@ class OverlayManager {
                 val lp = FrameLayout.LayoutParams(
                     rect.width().coerceAtLeast(300),
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-
-                if (needRotate) {
-                    // В ландшафте (когда экранная ширина < высоты) координаты нужно повернуть на 90° против часовой
-                    // Проверим, как это выглядит — если не угадали направление, инвертируем
-                    lp.leftMargin = rect.top
-                    lp.topMargin = screenW - rect.right
-                    lp.width = rect.height().coerceAtLeast(300)
-                } else {
-                    lp.leftMargin = rect.left
-                    lp.topMargin = rect.top
+                ).apply {
+                    leftMargin = rect.left
+                    topMargin = rect.top
                 }
 
                 container.addView(textView, lp)
@@ -117,7 +95,6 @@ class OverlayManager {
 
             windowManager = serviceContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
-            // PER
             val button = Button(serviceContext).apply {
                 text = "PER"
                 textSize = 14f
@@ -186,7 +163,6 @@ class OverlayManager {
 
             windowManager?.addView(button, paramsBtn)
 
-            // CLEAR
             val clr = Button(serviceContext).apply {
                 text = "CLEAR"
                 textSize = 12f
