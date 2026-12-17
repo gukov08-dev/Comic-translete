@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.ImageReader
@@ -41,11 +42,6 @@ class ScreenCaptureService : Service() {
 
         serviceScope.launch(Dispatchers.IO) {
             translationEngine.init()
-            withContext(Dispatchers.Main) {
-                if (!translationEngine.isLoaded) {
-                    OverlayManager.updateTranslation("Ошибка: ${translationEngine.errorMessage}")
-                }
-            }
         }
     }
 
@@ -124,17 +120,33 @@ class ScreenCaptureService : Service() {
             bitmap.copyPixelsFromBuffer(buffer)
             val finalBitmap = Bitmap.createBitmap(bitmap, 0, 0, image.width, image.height)
 
-            val text = ocrEngine.recognizeText(finalBitmap)
-            if (text.isNotBlank()) {
-                serviceScope.launch(Dispatchers.Default) {
-                    val translated = translationEngine.translate(text)
+            serviceScope.launch(Dispatchers.Default) {
+                // 1. Распознаём блоки (ML Kit, suspend)
+                val blocks = ocrEngine.recognizeBlocks(finalBitmap)
+
+                if (blocks.isEmpty()) {
                     withContext(Dispatchers.Main) {
-                        OverlayManager.updateTranslation(translated)
+                        OverlayManager.updateTranslation("Текст не найден")
+                    }
+                    return@launch
+                }
+
+                // 2. Переводим каждый блок
+                val translatedBlocks = mutableListOf<Pair<Rect, String>>()
+                for (block in blocks) {
+                    val translated = translationEngine.translateBlock(block.text)
+                    if (translated.isNotBlank()) {
+                        translatedBlocks.add(Pair(block.boundingBox, translated))
                     }
                 }
-            } else {
-                OverlayManager.updateTranslation("Текст не найден")
+
+                // 3. Показываем перевод поверх
+                withContext(Dispatchers.Main) {
+                    OverlayManager.clearBlocks(this@ScreenCaptureService)
+                    OverlayManager.showBlocks(this@ScreenCaptureService, translatedBlocks)
+                }
             }
+
         } catch (e: Exception) {
             e.printStackTrace()
         } finally {
@@ -167,6 +179,7 @@ class ScreenCaptureService : Service() {
         mediaProjection?.unregisterCallback(projectionCallback)
         mediaProjection?.stop()
         imageReader?.close()
+        OverlayManager.clearBlocks(this)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
