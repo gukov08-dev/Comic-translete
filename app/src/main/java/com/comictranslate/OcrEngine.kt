@@ -2,6 +2,7 @@ package com.comictranslate
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Matrix
 import android.graphics.Rect
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
@@ -20,16 +21,31 @@ class OcrEngine(private val context: Context) {
     fun init() {}
 
     suspend fun recognizeBlocks(bitmap: Bitmap): List<OcrBlock> {
-        // Пересчитываем координаты: ML Kit вернет px исходного bitmap
-        // Нам нужно, чтобы он вернул px экрана
         val dm = context.resources.displayMetrics
         val screenW = dm.widthPixels
         val screenH = dm.heightPixels
 
-        val scaledBitmap = if (bitmap.width != screenW || bitmap.height != screenH) {
-            Bitmap.createScaledBitmap(bitmap, screenW, screenH, false)
+        // Проверяем ориентацию bitmap vs экран
+        val bitmapIsLandscape = bitmap.width > bitmap.height
+        val screenIsLandscape = screenW > screenH
+
+        // Если ориентации не совпадают — поворачиваем bitmap
+        val rotatedBitmap = if (bitmapIsLandscape != screenIsLandscape) {
+            if (screenIsLandscape) {
+                // экран альбомный, bitmap портретный -> поворачиваем на -90
+                rotate(bitmap, -90f)
+            } else {
+                // экран портретный, bitmap альбомный -> поворачиваем на 90
+                rotate(bitmap, 90f)
+            }
         } else {
             bitmap
+        }
+
+        val scaledBitmap = if (rotatedBitmap.width != screenW || rotatedBitmap.height != screenH) {
+            Bitmap.createScaledBitmap(rotatedBitmap, screenW, screenH, false)
+        } else {
+            rotatedBitmap
         }
 
         val image = InputImage.fromBitmap(scaledBitmap, 0)
@@ -52,6 +68,12 @@ class OcrEngine(private val context: Context) {
                     cont.resume(emptyList())
                 }
         }
+    }
+
+    private fun rotate(source: Bitmap, degrees: Float): Bitmap {
+        val matrix = Matrix()
+        matrix.postRotate(degrees)
+        return Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
     }
 
     fun release() {
