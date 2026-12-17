@@ -19,36 +19,24 @@ class OverlayManager {
     companion object {
         @Volatile
         var captureRequested = false
-        
+
         private var translationView: TextView? = null
         private var scrollView: ScrollView? = null
         private var windowManager: WindowManager? = null
         private var textWindowView: View? = null
         private var floatingButton: Button? = null
-        private val logBuffer = StringBuilder()
 
+        // Логи только в системный лог, не на экран
         fun log(message: String) {
-            logBuffer.append(message).append("\n")
-            // Ограничиваем лог последними 100 строками
-            val lines = logBuffer.lines()
-            if (lines.size > 100) {
-                val newLog = lines.takeLast(100).joinToString("\n")
-                logBuffer.setLength(0)
-                logBuffer.append(newLog)
-            }
-            
-            translationView?.post {
-                translationView?.text = logBuffer.toString()
-                textWindowView?.visibility = View.VISIBLE
-                scrollView?.post { scrollView?.fullScroll(View.FOCUS_DOWN) }
-            }
+            android.util.Log.d("ComicTranslate", message)
         }
 
         fun updateTranslation(text: String) {
-            // Очищаем старые логи перед новым переводом
-            logBuffer.setLength(0)
-            log("--- Новый перевод ---")
-            log(text)
+            translationView?.post {
+                translationView?.text = text
+                textWindowView?.visibility = View.VISIBLE
+                scrollView?.post { scrollView?.fullScroll(View.FOCUS_DOWN) }
+            }
         }
 
         @SuppressLint("ClickableViewAccessibility")
@@ -56,7 +44,7 @@ class OverlayManager {
             if (floatingButton != null) return
 
             windowManager = serviceContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-            
+
             // --- 1. Кнопка PER ---
             val button = Button(serviceContext).apply {
                 text = "PER"
@@ -126,11 +114,11 @@ class OverlayManager {
 
             windowManager?.addView(button, paramsBtn)
 
-            // --- 2. Окно логов/перевода ---
+            // --- 2. Компактное окно перевода ---
             val container = LinearLayout(serviceContext).apply {
                 orientation = LinearLayout.VERTICAL
                 setBackgroundColor(0xDD000000.toInt())
-                setPadding(24, 24, 24, 24)
+                setPadding(16, 16, 16, 16)
             }
 
             val closeBtn = Button(serviceContext).apply {
@@ -141,26 +129,23 @@ class OverlayManager {
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    gravity = Gravity.END
-                }
-                setOnClickListener {
-                    textWindowView?.visibility = View.GONE
-                }
+                ).apply { gravity = Gravity.END }
+                setOnClickListener { textWindowView?.visibility = View.GONE }
             }
 
             translationView = TextView(serviceContext).apply {
                 setTextColor(Color.WHITE)
-                textSize = 12f
-                typeface = Typeface.MONOSPACE
-                text = "Ожидание..."
+                textSize = 15f
+                typeface = Typeface.SANS_SERIF
+                text = "Нажмите PER для перевода..."
+                setPadding(0, 8, 0, 0)
             }
 
             scrollView = ScrollView(serviceContext).apply {
                 addView(translationView)
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
-                    600 // Ограничиваем высоту лога, чтобы не перекрывать весь экран
+                    400 // Ограничиваем высоту окна
                 )
             }
 
@@ -175,8 +160,8 @@ class OverlayManager {
                 PixelFormat.TRANSLUCENT
             )
             paramsText.gravity = Gravity.BOTTOM
-            paramsText.y = 150
-            
+            paramsText.y = 80
+
             textWindowView = container
             textWindowView?.visibility = View.GONE
             windowManager?.addView(textWindowView, paramsText)
@@ -191,7 +176,6 @@ class OverlayManager {
             textWindowView = null
             translationView = null
             scrollView = null
-            logBuffer.setLength(0)
         }
     }
 }
