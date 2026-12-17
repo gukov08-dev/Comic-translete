@@ -18,9 +18,12 @@ class OverlayManager {
     companion object {
         @Volatile
         var captureRequested = false
+        @Volatile
+        var clearRequested = false
 
         private var windowManager: WindowManager? = null
         private var floatingButton: Button? = null
+        private var clearButton: Button? = null
         private val translationViews = mutableListOf<View>()
         private var infoTextView: TextView? = null
 
@@ -28,38 +31,49 @@ class OverlayManager {
             android.util.Log.d("ComicTranslate", message)
         }
 
-        // Показываем текстовое сообщение (например, "Текст не найден")
         fun updateTranslation(text: String) {
             infoTextView?.post { infoTextView?.text = text }
         }
 
-        // Показываем перевод поверх координат блоков
         fun showBlocks(serviceContext: Context, blocks: List<Pair<Rect, String>>) {
             val wm = serviceContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
             translationViews.forEach { try { wm.removeView(it) } catch (e: Exception) {} }
             translationViews.clear()
 
+            val density = serviceContext.resources.displayMetrics.density
+            val screenWidth = serviceContext.resources.displayMetrics.widthPixels
+
             for ((rect, text) in blocks) {
                 if (text.isBlank()) continue
+
+                // ПОВЕРХ ОРИГИНАЛА: rect.left, rect.top
+                val xDp = (rect.left / density).toInt()
+                val yDp = (rect.top / density).toInt()
+
                 val textView = TextView(serviceContext).apply {
                     this.text = text
                     setTextColor(Color.WHITE)
                     textSize = 14f
                     typeface = Typeface.SANS_SERIF
-                    setBackgroundColor(0xCC000000.toInt())
-                    setPadding(12, 6, 12, 6)
-                    maxLines = 4
+                    setBackgroundColor(0xEE000000.toInt()) // почти непрозрачный чёрный
+                    setPadding(16, 10, 16, 10)
+                    maxLines = 6
+
+                    layoutParams = WindowManager.LayoutParams(
+                        (rect.width()).coerceAtLeast(300),
+                        WindowManager.LayoutParams.WRAP_CONTENT,
+                        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                        PixelFormat.TRANSLUCENT
+                    )
                 }
-                val params = WindowManager.LayoutParams(
-                    WindowManager.LayoutParams.WRAP_CONTENT,
-                    WindowManager.LayoutParams.WRAP_CONTENT,
-                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
-                    PixelFormat.TRANSLUCENT
-                )
+
+                val params = textView.layoutParams as WindowManager.LayoutParams
                 params.gravity = Gravity.TOP or Gravity.START
-                params.x = rect.left
-                params.y = rect.top
+                params.x = xDp
+                params.y = yDp
+
                 wm.addView(textView, params)
                 translationViews.add(textView)
             }
@@ -77,7 +91,7 @@ class OverlayManager {
 
             windowManager = serviceContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
-            // Кнопка PER
+            // --- Кнопка PER ---
             val button = Button(serviceContext).apply {
                 text = "PER"
                 textSize = 14f
@@ -146,34 +160,41 @@ class OverlayManager {
 
             windowManager?.addView(button, paramsBtn)
 
-            // Небольшое информационное окно снизу (для статусов)
-            infoTextView = TextView(serviceContext).apply {
-                setTextColor(Color.WHITE)
-                textSize = 13f
-                setBackgroundColor(0xAA000000.toInt())
-                setPadding(16, 8, 16, 8)
-                text = "Нажмите PER для перевода"
+            // --- Кнопка CLEAR (убрать перевод) ---
+            val clrBtn = Button(serviceContext).apply {
+                text = "CLEAR"
+                textSize = 12f
+                setBackgroundColor(0xFF333333.toInt())
+                setTextColor(0xFFFFFFFF.toInt())
             }
-            val paramsInfo = WindowManager.LayoutParams(
+            clearButton = clrBtn
+
+            val paramsClr = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 PixelFormat.TRANSLUCENT
             )
-            paramsInfo.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            paramsInfo.y = 60
-            windowManager?.addView(infoTextView, paramsInfo)
+            paramsClr.gravity = Gravity.TOP or Gravity.START
+            paramsClr.x = 100
+            paramsClr.y = 380 // под PER
+
+            clrBtn.setOnClickListener {
+                clearBlocks(serviceContext)
+            }
+
+            windowManager?.addView(clrBtn, paramsClr)
         }
 
         fun hide() {
             windowManager?.let { wm ->
                 floatingButton?.let { try { wm.removeView(it) } catch (e: Exception) {} }
-                infoTextView?.let { try { wm.removeView(it) } catch (e: Exception) {} }
+                clearButton?.let { try { wm.removeView(it) } catch (e: Exception) {} }
                 translationViews.forEach { try { wm.removeView(it) } catch (e: Exception) {} }
             }
             floatingButton = null
-            infoTextView = null
+            clearButton = null
             translationViews.clear()
         }
     }
