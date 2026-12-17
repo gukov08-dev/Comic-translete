@@ -9,8 +9,11 @@ import android.graphics.Typeface
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 
 class OverlayManager {
@@ -24,64 +27,72 @@ class OverlayManager {
         private var windowManager: WindowManager? = null
         private var floatingButton: Button? = null
         private var clearButton: Button? = null
-        private val translationViews = mutableListOf<View>()
-        private var infoTextView: TextView? = null
+        private var overlayContainer: FrameLayout? = null
+        private var translationViews = mutableListOf<View>()
 
         fun log(message: String) {
             android.util.Log.d("ComicTranslate", message)
         }
 
         fun updateTranslation(text: String) {
-            infoTextView?.post { infoTextView?.text = text }
+            // больше не используем, оставим для совместимости
         }
 
         fun showBlocks(serviceContext: Context, blocks: List<Pair<Rect, String>>) {
             val wm = serviceContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-            translationViews.forEach { try { wm.removeView(it) } catch (e: Exception) {} }
-            translationViews.clear()
 
-            val density = serviceContext.resources.displayMetrics.density
-            val screenWidth = serviceContext.resources.displayMetrics.widthPixels
+            // Очищаем старые плашки
+            clearBlocks(serviceContext)
 
+            // Создаём полноэкранный контейнер (один раз)
+            if (overlayContainer == null) {
+                overlayContainer = FrameLayout(serviceContext).apply {
+                    layoutParams = WindowManager.LayoutParams(
+                        WindowManager.LayoutParams.MATCH_PARENT,
+                        WindowManager.LayoutParams.MATCH_PARENT,
+                        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                        PixelFormat.TRANSLUCENT
+                    )
+                }
+                wm.addView(overlayContainer, overlayContainer!!.layoutParams)
+            }
+
+            val container = overlayContainer ?: return
+
+            // Для каждой плашки — координаты в пикселях (не dp!)
             for ((rect, text) in blocks) {
                 if (text.isBlank()) continue
-
-                // ПОВЕРХ ОРИГИНАЛА: rect.left, rect.top
-                val xDp = (rect.left / density).toInt()
-                val yDp = (rect.top / density).toInt()
 
                 val textView = TextView(serviceContext).apply {
                     this.text = text
                     setTextColor(Color.WHITE)
                     textSize = 14f
                     typeface = Typeface.SANS_SERIF
-                    setBackgroundColor(0xEE000000.toInt()) // почти непрозрачный чёрный
+                    setBackgroundColor(0xEE000000.toInt())
                     setPadding(16, 10, 16, 10)
                     maxLines = 6
 
-                    layoutParams = WindowManager.LayoutParams(
+                    layoutParams = FrameLayout.LayoutParams(
                         (rect.width()).coerceAtLeast(300),
-                        WindowManager.LayoutParams.WRAP_CONTENT,
-                        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
-                        PixelFormat.TRANSLUCENT
-                    )
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        leftMargin = rect.left
+                        topMargin = rect.top
+                    }
                 }
-
-                val params = textView.layoutParams as WindowManager.LayoutParams
-                params.gravity = Gravity.TOP or Gravity.START
-                params.x = xDp
-                params.y = yDp
-
-                wm.addView(textView, params)
+                container.addView(textView)
                 translationViews.add(textView)
             }
         }
 
         fun clearBlocks(serviceContext: Context) {
-            val wm = serviceContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-            translationViews.forEach { try { wm.removeView(it) } catch (e: Exception) {} }
+            val container = overlayContainer ?: return
+            for (v in translationViews) {
+                try { container.removeView(v) } catch (e: Exception) {}
+            }
             translationViews.clear()
         }
 
@@ -160,7 +171,7 @@ class OverlayManager {
 
             windowManager?.addView(button, paramsBtn)
 
-            // --- Кнопка CLEAR (убрать перевод) ---
+            // --- Кнопка CLEAR, привязанная к PER (едет с ней) ---
             val clrBtn = Button(serviceContext).apply {
                 text = "CLEAR"
                 textSize = 12f
@@ -178,23 +189,31 @@ class OverlayManager {
             )
             paramsClr.gravity = Gravity.TOP or Gravity.START
             paramsClr.x = 100
-            paramsClr.y = 380 // под PER
+            paramsClr.y = 380
 
             clrBtn.setOnClickListener {
                 clearBlocks(serviceContext)
             }
 
             windowManager?.addView(clrBtn, paramsClr)
+
+            // Синхронизируем положение CLEAR с PER при перетаскивании
+            button.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                paramsClr.x = paramsBtn.x
+                paramsClr.y = paramsBtn.y + button.height + 10
+                windowManager?.updateViewLayout(clrBtn, paramsClr)
+            }
         }
 
         fun hide() {
             windowManager?.let { wm ->
                 floatingButton?.let { try { wm.removeView(it) } catch (e: Exception) {} }
                 clearButton?.let { try { wm.removeView(it) } catch (e: Exception) {} }
-                translationViews.forEach { try { wm.removeView(it) } catch (e: Exception) {} }
+                overlayContainer?.let { try { wm.removeView(it) } catch (e: Exception) {} }
             }
             floatingButton = null
             clearButton = null
+            overlayContainer = null
             translationViews.clear()
         }
     }
