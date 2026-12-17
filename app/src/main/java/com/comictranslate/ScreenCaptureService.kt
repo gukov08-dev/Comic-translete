@@ -26,7 +26,7 @@ class ScreenCaptureService : Service() {
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
             super.onStop()
-            OverlayManager.log("MediaProjection остановлен пользователем")
+            OverlayManager.log("MediaProjection остановлен")
             virtualDisplay?.release()
             mediaProjection?.unregisterCallback(this)
             stopSelf()
@@ -42,13 +42,13 @@ class ScreenCaptureService : Service() {
             ocrEngine = OcrEngine(this)
             ocrEngine.init()
             OverlayManager.log("OCR движок (Tesseract) загружен")
-            
+
             translationEngine = TranslationEngine(this)
-            
+
             serviceScope.launch(Dispatchers.IO) {
                 OverlayManager.log("Начинаем загрузку модели ML Kit...")
                 translationEngine.init()
-                
+
                 withContext(Dispatchers.Main) {
                     if (translationEngine.isLoaded) {
                         OverlayManager.log("Модель ML Kit готова. Готов к работе.")
@@ -66,7 +66,7 @@ class ScreenCaptureService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForegroundService()
         OverlayManager.log("onStartCommand: получение разрешений...")
-        
+
         val resultCode = intent?.getIntExtra("resultCode", 0) ?: 0
         val data = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent?.getParcelableExtra("data", Intent::class.java)
@@ -74,7 +74,7 @@ class ScreenCaptureService : Service() {
             @Suppress("DEPRECATION")
             intent?.getParcelableExtra("data")
         }
-        
+
         if (data != null) {
             try {
                 val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
@@ -110,7 +110,7 @@ class ScreenCaptureService : Service() {
             }
 
             imageReader = ImageReader.newInstance(metrics.widthPixels, metrics.heightPixels, PixelFormat.RGBA_8888, 2)
-            
+
             virtualDisplay = mediaProjection?.createVirtualDisplay(
                 "ScreenCapture",
                 metrics.widthPixels, metrics.heightPixels, metrics.densityDpi,
@@ -145,26 +145,20 @@ class ScreenCaptureService : Service() {
             val pixelStride = planes[0].pixelStride
             val rowStride = planes[0].rowStride
             val rowPadding = rowStride - pixelStride * image.width
-            
+
             val bitmap = Bitmap.createBitmap(image.width + rowPadding / pixelStride, image.height, Bitmap.Config.ARGB_8888)
             bitmap.copyPixelsFromBuffer(buffer)
-            
-            // ОБРЕЗАЕМ ЭКРАН (убираем верхний и нижний интерфейс)
-            // Отрезаем по 150 пикселей сверху и снизу
-            val cropTop = 150
-            val cropBottom = 150
-            val croppedHeight = image.height - cropTop - cropBottom
-            
-            val finalBitmap = Bitmap.createBitmap(bitmap, 0, cropTop, image.width, croppedHeight)
+
+            // НЕ обрезаем, передаём весь экран
+            val finalBitmap = Bitmap.createBitmap(bitmap, 0, 0, image.width, image.height)
 
             OverlayManager.log("Кадр захвачен. Распознавание текста (OCR)...")
             val text = ocrEngine.recognizeText(finalBitmap)
             OverlayManager.log("OCR завершен. Найдено символов: ${text.length}")
-            
+
             if (text.isNotBlank()) {
                 OverlayManager.log("Перевод в нейросети (займет пару секунд)...")
                 serviceScope.launch(Dispatchers.Default) {
-                    // Передаем текст ЦЕЛИКОМ
                     val translatedText = translationEngine.translate(text)
                     withContext(Dispatchers.Main) {
                         OverlayManager.updateTranslation(translatedText)
