@@ -17,12 +17,23 @@ data class OcrBlock(
 class OcrEngine(private val context: Context) {
     private val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
 
-    fun init() {
-        // ML Kit OCR не требует ручной инициализации
-    }
+    fun init() {}
 
     suspend fun recognizeBlocks(bitmap: Bitmap): List<OcrBlock> {
-        val image = InputImage.fromBitmap(bitmap, 0)
+        // Пересчитываем координаты: ML Kit вернет px исходного bitmap
+        // Нам нужно, чтобы он вернул px экрана
+        val dm = context.resources.displayMetrics
+        val screenW = dm.widthPixels
+        val screenH = dm.heightPixels
+
+        val scaledBitmap = if (bitmap.width != screenW || bitmap.height != screenH) {
+            Bitmap.createScaledBitmap(bitmap, screenW, screenH, false)
+        } else {
+            bitmap
+        }
+
+        val image = InputImage.fromBitmap(scaledBitmap, 0)
+
         return suspendCancellableCoroutine { cont ->
             recognizer.process(image)
                 .addOnSuccessListener { visionText ->
