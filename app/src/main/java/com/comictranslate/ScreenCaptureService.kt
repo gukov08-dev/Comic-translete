@@ -45,19 +45,18 @@ class ScreenCaptureService : Service() {
             
             translationEngine = TranslationEngine(this)
             
-            // Загружаем модель ML Kit в фоне
-serviceScope.launch(Dispatchers.IO) {
-    OverlayManager.log("Загрузка модели перевода Google ML Kit...")
-    translationEngine.init()
-    
-    withContext(Dispatchers.Main) {
-        if (translationEngine.isLoaded) {
-            OverlayManager.log("Модель ML Kit готова! Нажмите PER.")
-        } else {
-            OverlayManager.log("ОШИБКА: ${translationEngine.errorMessage}")
-        }
-    }
-}
+            serviceScope.launch(Dispatchers.IO) {
+                OverlayManager.log("Начинаем загрузку модели ML Kit...")
+                translationEngine.init()
+                
+                withContext(Dispatchers.Main) {
+                    if (translationEngine.isLoaded) {
+                        OverlayManager.log("Модель ML Kit готова. Готов к работе.")
+                    } else {
+                        OverlayManager.log("ОШИБКА ЗАГРУЗКИ: ${translationEngine.errorMessage}")
+                    }
+                }
+            }
         } catch (e: Exception) {
             OverlayManager.log("КРИТИЧЕСКАЯ ОШИБКА В ONCREATE: ${e.message}")
             e.printStackTrace()
@@ -149,7 +148,14 @@ serviceScope.launch(Dispatchers.IO) {
             
             val bitmap = Bitmap.createBitmap(image.width + rowPadding / pixelStride, image.height, Bitmap.Config.ARGB_8888)
             bitmap.copyPixelsFromBuffer(buffer)
-            val finalBitmap = Bitmap.createBitmap(bitmap, 0, 0, image.width, image.height)
+            
+            // ОБРЕЗАЕМ ЭКРАН (убираем верхний и нижний интерфейс)
+            // Отрезаем по 150 пикселей сверху и снизу
+            val cropTop = 150
+            val cropBottom = 150
+            val croppedHeight = image.height - cropTop - cropBottom
+            
+            val finalBitmap = Bitmap.createBitmap(bitmap, 0, cropTop, image.width, croppedHeight)
 
             OverlayManager.log("Кадр захвачен. Распознавание текста (OCR)...")
             val text = ocrEngine.recognizeText(finalBitmap)
@@ -158,11 +164,12 @@ serviceScope.launch(Dispatchers.IO) {
             if (text.isNotBlank()) {
                 OverlayManager.log("Перевод в нейросети (займет пару секунд)...")
                 serviceScope.launch(Dispatchers.Default) {
-    val translatedText = translationEngine.translate(text) 
-    withContext(Dispatchers.Main) {
-        OverlayManager.updateTranslation(translatedText)
-    }
-}
+                    // Передаем текст ЦЕЛИКОМ
+                    val translatedText = translationEngine.translate(text)
+                    withContext(Dispatchers.Main) {
+                        OverlayManager.updateTranslation(translatedText)
+                    }
+                }
             } else {
                 OverlayManager.log("Текст не найден на экране.")
             }
