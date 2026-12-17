@@ -2,6 +2,7 @@ package com.comictranslate
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
@@ -60,6 +61,17 @@ class OverlayManager {
 
             val container = overlayContainer ?: return
 
+            // Определяем ориентацию
+            val orientation = serviceContext.resources.configuration.orientation
+            val dm = serviceContext.resources.displayMetrics
+            val screenW = dm.widthPixels
+            val screenH = dm.heightPixels
+            val isLandscape = orientation == Configuration.ORIENTATION_LANDSCAPE
+
+            // Если ландшафт, но ширина меньше высоты — экран "перевёрнут" относительно физического
+            // В этом случае нужно поменять оси местами и инвертировать
+            val needRotate = isLandscape && screenW < screenH
+
             for ((rect, text) in blocks) {
                 if (text.isBlank()) continue
 
@@ -76,15 +88,21 @@ class OverlayManager {
                 val lp = FrameLayout.LayoutParams(
                     rect.width().coerceAtLeast(300),
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    leftMargin = rect.left
-                    topMargin = rect.top
+                )
+
+                if (needRotate) {
+                    // В ландшафте (когда экранная ширина < высоты) координаты нужно повернуть на 90° против часовой
+                    // Проверим, как это выглядит — если не угадали направление, инвертируем
+                    lp.leftMargin = rect.top
+                    lp.topMargin = screenW - rect.right
+                    lp.width = rect.height().coerceAtLeast(300)
+                } else {
+                    lp.leftMargin = rect.left
+                    lp.topMargin = rect.top
                 }
 
                 container.addView(textView, lp)
                 translationViews.add(textView)
-
-                android.util.Log.d("ComicTranslate", "Block='${text.take(20)}' rect=$rect")
             }
         }
 
