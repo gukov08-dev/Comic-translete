@@ -1,7 +1,6 @@
 package com.comictranslate
 
 import android.content.Context
-import android.util.Log
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.Translation
@@ -21,10 +20,8 @@ class TranslationEngine(private val context: Context) {
                 .setTargetLanguage(TranslateLanguage.RUSSIAN)
                 .build()
             translator = Translation.getClient(options)
-
             val conditions = DownloadConditions.Builder().build()
             translator?.downloadModelIfNeeded(conditions)?.await()
-
             isLoaded = true
             errorMessage = ""
         } catch (e: Exception) {
@@ -33,19 +30,16 @@ class TranslationEngine(private val context: Context) {
         }
     }
 
-    suspend fun translate(text: String): String {
+    suspend fun translateBlock(text: String): String {
         if (text.isBlank()) return ""
         if (!isLoaded || translator == null) return "[Ошибка: Модель не загружена]"
 
         try {
-            // 1. Предобработка глоссарием
             val pre = Glossary.applyPre(text)
-            // 2. Перевод
             val translated = translator?.translate(pre)?.await() ?: ""
-            // 3. Постобработка
             return Glossary.applyPost(translated).trim()
         } catch (e: Exception) {
-            return "Ошибка перевода: ${e.message}"
+            return "Ошибка: ${e.message}"
         }
     }
 
