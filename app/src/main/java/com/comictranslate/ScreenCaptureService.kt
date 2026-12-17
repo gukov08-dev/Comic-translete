@@ -4,6 +4,7 @@ import android.app.*
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Matrix
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
@@ -121,8 +122,20 @@ class ScreenCaptureService : Service() {
             val finalBitmap = Bitmap.createBitmap(bitmap, 0, 0, image.width, image.height)
 
             serviceScope.launch(Dispatchers.Default) {
-                // 1. Распознаём блоки (ML Kit, suspend)
-                val blocks = ocrEngine.recognizeBlocks(finalBitmap)
+                // Определяем ориентацию bitmap и экрана
+                val bitmapLandscape = finalBitmap.width > finalBitmap.height
+                val dm = resources.displayMetrics
+                val screenLandscape = dm.widthPixels > dm.heightPixels
+
+                // Если ориентации не совпадают — поворачиваем bitmap ДО OCR,
+                // чтобы координаты ML Kit были в системе экрана
+                val ocrBitmap = if (bitmapLandscape != screenLandscape) {
+                    rotateBitmap(finalBitmap, if (screenLandscape) 90f else -90f)
+                } else {
+                    finalBitmap
+                }
+
+                val blocks = ocrEngine.recognizeBlocks(ocrBitmap)
 
                 if (blocks.isEmpty()) {
                     withContext(Dispatchers.Main) {
@@ -131,7 +144,6 @@ class ScreenCaptureService : Service() {
                     return@launch
                 }
 
-                // 2. Переводим каждый блок
                 val translatedBlocks = mutableListOf<Pair<Rect, String>>()
                 for (block in blocks) {
                     val translated = translationEngine.translateBlock(block.text)
@@ -140,7 +152,6 @@ class ScreenCaptureService : Service() {
                     }
                 }
 
-                // 3. Показываем перевод поверх
                 withContext(Dispatchers.Main) {
                     OverlayManager.clearBlocks(this@ScreenCaptureService)
                     OverlayManager.showBlocks(this@ScreenCaptureService, translatedBlocks)
@@ -152,6 +163,12 @@ class ScreenCaptureService : Service() {
         } finally {
             image.close()
         }
+    }
+
+    private fun rotateBitmap(source: Bitmap, degrees: Float): Bitmap {
+        val matrix = Matrix()
+        matrix.postRotate(degrees)
+        return Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
     }
 
     private fun startForegroundService() {
