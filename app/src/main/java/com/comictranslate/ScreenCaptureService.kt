@@ -1,10 +1,8 @@
 package com.comictranslate
 
 import android.app.*
-import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.graphics.PixelFormat
@@ -36,15 +34,6 @@ class ScreenCaptureService : Service() {
         }
     }
 
-    private val configCallbacks = object : ComponentCallbacks2 {
-        override fun onConfigurationChanged(newConfig: Configuration) {
-            OverlayManager.log("onConfigChanged: orientation=${newConfig.orientation}")
-            recreateVirtualDisplay()
-        }
-        override fun onLowMemory() {}
-        override fun onTrimMemory(level: Int) {}
-    }
-
     override fun onCreate() {
         super.onCreate()
         OverlayManager.show(this)
@@ -52,7 +41,6 @@ class ScreenCaptureService : Service() {
         ocrEngine = OcrEngine(this)
         ocrEngine.init()
         translationEngine = TranslationEngine(this)
-        application.registerComponentCallbacks(configCallbacks)
 
         serviceScope.launch(Dispatchers.IO) {
             translationEngine.init()
@@ -77,43 +65,12 @@ class ScreenCaptureService : Service() {
                 setupVirtualDisplay()
             } catch (e: Exception) {
                 OverlayManager.log("Ошибка start: ${e.message}")
-                e.printStackTrace()
                 stopSelf()
             }
         } else {
-            OverlayManager.log("Ошибка: data == null")
             stopSelf()
         }
         return START_NOT_STICKY
-    }
-
-    private fun recreateVirtualDisplay() {
-        val projection = mediaProjection ?: return
-        try {
-            val dm = resources.displayMetrics
-            val width = dm.widthPixels
-            val height = dm.heightPixels
-            val density = dm.densityDpi
-
-            OverlayManager.log("recreate: ${width}x${height}")
-
-            val newReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
-            val newDisplay = projection.createVirtualDisplay(
-                "ScreenCapture",
-                width, height, density,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                newReader.surface, null, null
-            )
-
-            val oldDisplay = virtualDisplay
-            val oldReader = imageReader
-            virtualDisplay = newDisplay
-            imageReader = newReader
-            oldDisplay?.release()
-            oldReader?.close()
-        } catch (e: Exception) {
-            OverlayManager.log("Ошибка recreate: ${e.message}")
-        }
     }
 
     private fun setupVirtualDisplay() {
@@ -123,7 +80,7 @@ class ScreenCaptureService : Service() {
             val height = dm.heightPixels
             val density = dm.densityDpi
 
-            OverlayManager.log("setup: ${width}x${height} density=$density")
+            OverlayManager.log("setup: ${width}x${height}")
 
             imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
             virtualDisplay = mediaProjection?.createVirtualDisplay(
@@ -144,15 +101,11 @@ class ScreenCaptureService : Service() {
             }
         } catch (e: Exception) {
             OverlayManager.log("Ошибка setup: ${e.message}")
-            e.printStackTrace()
         }
     }
 
     private fun captureAndProcess() {
-        val image = imageReader?.acquireLatestImage() ?: run {
-            OverlayManager.log("imageReader null")
-            return
-        }
+        val image = imageReader?.acquireLatestImage() ?: return
         try {
             val planes = image.planes
             val buffer = planes[0].buffer
@@ -165,15 +118,18 @@ class ScreenCaptureService : Service() {
             val finalBitmap = Bitmap.createBitmap(bitmap, 0, 0, image.width, image.height)
 
             serviceScope.launch(Dispatchers.Default) {
-                var blocks = ocrEngine.recognizeBlocks(finalBitmap)
+                // Определяем ориентацию экрана
+                val dm = resources.displayMetrics
+                val isLandscape = dm.widthPixels > dm.heightPixels
 
-                val hasRotatedBlocks = blocks.any { it.boundingBox.height() > it.boundingBox.width() }
-
-                if (hasRotatedBlocks) {
-                    OverlayManager.log("Blocks rotated, retry OCR 90°")
-                    val rotated = rotateBitmap(finalBitmap, 90f)
-                    blocks = ocrEngine.recognizeBlocks(rotated)
+                // Если ландшафт, а bitmap портретный — поворачиваем на 90°
+                val ocrBitmap = if (isLandscape && finalBitmap.width < finalBitmap.height) {
+                    rotateBitmap(finalBitmap, 90f)
+                } else {
+                    finalBitmap
                 }
+
+                val blocks = ocrEngine.recognizeBlocks(ocrBitmap)
 
                 if (blocks.isEmpty()) {
                     withContext(Dispatchers.Main) {
@@ -200,7 +156,6 @@ class ScreenCaptureService : Service() {
 
         } catch (e: Exception) {
             OverlayManager.log("Ошибка capture: ${e.message}")
-            e.printStackTrace()
         } finally {
             image.close()
         }
@@ -230,7 +185,6 @@ class ScreenCaptureService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
-        application.unregisterComponentCallbacks(configCallbacks)
         serviceScope.cancel()
         if (::ocrEngine.isInitialized) ocrEngine.release()
         if (::translationEngine.isInitialized) translationEngine.release()
