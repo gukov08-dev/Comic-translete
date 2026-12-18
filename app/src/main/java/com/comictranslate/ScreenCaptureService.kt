@@ -78,7 +78,7 @@ class ScreenCaptureService : Service() {
             val height = dm.heightPixels
             val density = dm.densityDpi
 
-            android.util.Log.e("ComicTranslate", "setupVirtualDisplay: ${width}x${height} density=$density")
+            OverlayManager.log("setupVirtualDisplay: ${width}x${height}")
 
             imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
             virtualDisplay = mediaProjection?.createVirtualDisplay(
