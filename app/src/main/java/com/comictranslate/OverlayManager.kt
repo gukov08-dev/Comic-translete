@@ -29,16 +29,13 @@ class OverlayManager {
         private var overlayContainer: FrameLayout? = null
         private val translationViews = mutableListOf<View>()
 
-        // Для окна логов
         private var logView: TextView? = null
         private var logWindow: View? = null
         private val logBuffer = StringBuilder()
 
         fun log(message: String) {
             android.util.Log.e("ComicTranslate", message)
-            // Дублируем в окно логов
             logBuffer.append(message).append("\n")
-            // Ограничиваем 20 строками
             val lines = logBuffer.lines()
             if (lines.size > 20) {
                 val trimmed = lines.takeLast(20).joinToString("\n")
@@ -124,7 +121,6 @@ class OverlayManager {
 
             windowManager = serviceContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
-            // --- Окно логов (маленькое, справа сверху) ---
             if (logWindow == null) {
                 val container = LinearLayout(serviceContext).apply {
                     orientation = LinearLayout.VERTICAL
@@ -177,7 +173,6 @@ class OverlayManager {
                 logWindow = container
             }
 
-            // --- Кнопка PER ---
             val button = Button(serviceContext).apply {
                 text = "PER"
                 textSize = 14f
