@@ -117,17 +117,19 @@ class ScreenCaptureService : Service() {
             bitmap.copyPixelsFromBuffer(buffer)
             val finalBitmap = Bitmap.createBitmap(bitmap, 0, 0, image.width, image.height)
 
+            OverlayManager.log("bitmap: ${finalBitmap.width}x${finalBitmap.height}")
+
             serviceScope.launch(Dispatchers.Default) {
-                // Определяем ориентацию экрана
                 val dm = resources.displayMetrics
                 val isLandscape = dm.widthPixels > dm.heightPixels
 
-                // Если ландшафт, а bitmap портретный — поворачиваем на 90°
                 val ocrBitmap = if (isLandscape && finalBitmap.width < finalBitmap.height) {
                     rotateBitmap(finalBitmap, 90f)
                 } else {
                     finalBitmap
                 }
+
+                OverlayManager.log("ocrBitmap: ${ocrBitmap.width}x${ocrBitmap.height} landscape=$isLandscape")
 
                 val blocks = ocrEngine.recognizeBlocks(ocrBitmap)
 
@@ -139,6 +141,9 @@ class ScreenCaptureService : Service() {
                 }
 
                 OverlayManager.log("OCR blocks: ${blocks.size}")
+                if (blocks.isNotEmpty()) {
+                    OverlayManager.log("first rect: ${blocks[0].boundingBox}")
+                }
 
                 val translatedBlocks = mutableListOf<Pair<Rect, String>>()
                 for (block in blocks) {
