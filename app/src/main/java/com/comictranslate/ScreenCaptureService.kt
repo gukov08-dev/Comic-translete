@@ -1,8 +1,10 @@
 package com.comictranslate
 
 import android.app.*
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.graphics.Rect
@@ -13,7 +15,6 @@ import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.IBinder
-import android.view.WindowManager
 import kotlinx.coroutines.*
 
 class ScreenCaptureService : Service() {
@@ -33,12 +34,24 @@ class ScreenCaptureService : Service() {
         }
     }
 
+    private val configCallbacks = object : ComponentCallbacks2 {
+        override fun onConfigurationChanged(newConfig: Configuration) {
+            android.util.Log.d("ComicTranslate", "Config changed: orientation=${newConfig.orientation}")
+            virtualDisplay?.release()
+            imageReader?.close()
+            setupVirtualDisplay()
+        }
+        override fun onLowMemory() {}
+        override fun onTrimMemory(level: Int) {}
+    }
+
     override fun onCreate() {
         super.onCreate()
         OverlayManager.show(this)
         ocrEngine = OcrEngine(this)
         ocrEngine.init()
         translationEngine = TranslationEngine(this)
+        application.registerComponentCallbacks(configCallbacks)
 
         serviceScope.launch(Dispatchers.IO) {
             translationEngine.init()
@@ -73,22 +86,17 @@ class ScreenCaptureService : Service() {
 
     private fun setupVirtualDisplay() {
         try {
-            val windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-            val metrics = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val bounds = windowManager.currentWindowMetrics.bounds
-                android.util.DisplayMetrics().apply {
-                    widthPixels = bounds.width()
-                    heightPixels = bounds.height()
-                    densityDpi = resources.displayMetrics.densityDpi
-                }
-            } else {
-                resources.displayMetrics
-            }
+            val dm = resources.displayMetrics
+            val width = dm.widthPixels
+            val height = dm.heightPixels
+            val density = dm.densityDpi
 
-            imageReader = ImageReader.newInstance(metrics.widthPixels, metrics.heightPixels, PixelFormat.RGBA_8888, 2)
+            android.util.Log.d("ComicTranslate", "setupVirtualDisplay: ${width}x${height} density=$density")
+
+            imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
             virtualDisplay = mediaProjection?.createVirtualDisplay(
                 "ScreenCapture",
-                metrics.widthPixels, metrics.heightPixels, metrics.densityDpi,
+                width, height, density,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
                 imageReader?.surface, null, null
             )
@@ -121,7 +129,6 @@ class ScreenCaptureService : Service() {
             val finalBitmap = Bitmap.createBitmap(bitmap, 0, 0, image.width, image.height)
 
             serviceScope.launch(Dispatchers.Default) {
-                // НЕ поворачиваем bitmap. ML Kit вернёт координаты в системе bitmap.
                 val blocks = ocrEngine.recognizeBlocks(finalBitmap)
 
                 if (blocks.isEmpty()) {
@@ -170,6 +177,7 @@ class ScreenCaptureService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        application.unregisterComponentCallbacks(configCallbacks)
         serviceScope.cancel()
         if (::ocrEngine.isInitialized) ocrEngine.release()
         if (::translationEngine.isInitialized) translationEngine.release()
