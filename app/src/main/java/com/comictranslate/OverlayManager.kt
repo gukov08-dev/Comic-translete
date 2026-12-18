@@ -2,11 +2,11 @@ package com.comictranslate
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.Typeface
+import android.os.Build
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -36,6 +36,17 @@ class OverlayManager {
             android.util.Log.d("ComicTranslate", text)
         }
 
+        private fun getRealScreenSize(context: Context): Pair<Int, Int> {
+            val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val bounds = wm.currentWindowMetrics.bounds
+                Pair(bounds.width(), bounds.height())
+            } else {
+                val dm = context.resources.displayMetrics
+                Pair(dm.widthPixels, dm.heightPixels)
+            }
+        }
+
         fun showBlocks(serviceContext: Context, blocks: List<Pair<Rect, String>>) {
             val wm = serviceContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
@@ -51,18 +62,42 @@ class OverlayManager {
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
                     PixelFormat.TRANSLUCENT
-                ).apply {
-                    screenOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                }
+                )
                 container.layoutParams = params
                 wm.addView(container, params)
                 overlayContainer = container
             }
 
             val container = overlayContainer ?: return
+            val (realW, realH) = getRealScreenSize(serviceContext)
+            val isLandscape = realW > realH
+
+            android.util.Log.d("ComicTranslate", "=== SHOW realW=$realW realH=$realH isLandscape=$isLandscape")
 
             for ((rect, text) in blocks) {
                 if (text.isBlank()) continue
+
+                // В ландшафте координаты приходят "портретные" (bitmap портретный)
+                val rotated = rect.height() > rect.width()
+
+                val lp = if (rotated && isLandscape) {
+                    // Поворот на 90° против часовой
+                    FrameLayout.LayoutParams(
+                        rect.height().coerceAtLeast(300),
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        leftMargin = rect.top
+                        topMargin = realW - rect.right
+                    }
+                } else {
+                    FrameLayout.LayoutParams(
+                        rect.width().coerceAtLeast(300),
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        leftMargin = rect.left
+                        topMargin = rect.top
+                    }
+                }
 
                 val textView = TextView(serviceContext).apply {
                     this.text = text
@@ -72,14 +107,6 @@ class OverlayManager {
                     setBackgroundColor(0xEE000000.toInt())
                     setPadding(16, 10, 16, 10)
                     maxLines = 6
-                }
-
-                val lp = FrameLayout.LayoutParams(
-                    rect.width().coerceAtLeast(300),
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    leftMargin = rect.left
-                    topMargin = rect.top
                 }
 
                 container.addView(textView, lp)
