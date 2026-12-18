@@ -4,6 +4,7 @@ import android.app.*
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Matrix
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
@@ -77,7 +78,7 @@ class ScreenCaptureService : Service() {
             val height = dm.heightPixels
             val density = dm.densityDpi
 
-            android.util.Log.d("ComicTranslate", "setupVirtualDisplay: ${width}x${height} density=$density")
+            android.util.Log.e("ComicTranslate", "setupVirtualDisplay: ${width}x${height} density=$density")
 
             imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
             virtualDisplay = mediaProjection?.createVirtualDisplay(
@@ -115,7 +116,16 @@ class ScreenCaptureService : Service() {
             val finalBitmap = Bitmap.createBitmap(bitmap, 0, 0, image.width, image.height)
 
             serviceScope.launch(Dispatchers.Default) {
-                val blocks = ocrEngine.recognizeBlocks(finalBitmap)
+                var blocks = ocrEngine.recognizeBlocks(finalBitmap)
+
+                // ПРОВЕРКА: если блоки "вертикальные" — поворачиваем bitmap и пробуем снова
+                val hasRotatedBlocks = blocks.any { it.boundingBox.height() > it.boundingBox.width() }
+
+                if (hasRotatedBlocks) {
+                    android.util.Log.e("ComicTranslate", "Blocks look rotated, retrying OCR with 90° rotation")
+                    val rotated = rotateBitmap(finalBitmap, 90f)
+                    blocks = ocrEngine.recognizeBlocks(rotated)
+                }
 
                 if (blocks.isEmpty()) {
                     withContext(Dispatchers.Main) {
@@ -143,6 +153,12 @@ class ScreenCaptureService : Service() {
         } finally {
             image.close()
         }
+    }
+
+    private fun rotateBitmap(source: Bitmap, degrees: Float): Bitmap {
+        val matrix = Matrix()
+        matrix.postRotate(degrees)
+        return Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
     }
 
     private fun startForegroundService() {
