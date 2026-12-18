@@ -1,10 +1,8 @@
 package com.comictranslate
 
 import android.app.*
-import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.graphics.Rect
@@ -34,24 +32,12 @@ class ScreenCaptureService : Service() {
         }
     }
 
-    private val configCallbacks = object : ComponentCallbacks2 {
-        override fun onConfigurationChanged(newConfig: Configuration) {
-            android.util.Log.d("ComicTranslate", "Config changed: orientation=${newConfig.orientation}")
-            virtualDisplay?.release()
-            imageReader?.close()
-            setupVirtualDisplay()
-        }
-        override fun onLowMemory() {}
-        override fun onTrimMemory(level: Int) {}
-    }
-
     override fun onCreate() {
         super.onCreate()
         OverlayManager.show(this)
         ocrEngine = OcrEngine(this)
         ocrEngine.init()
         translationEngine = TranslationEngine(this)
-        application.registerComponentCallbacks(configCallbacks)
 
         serviceScope.launch(Dispatchers.IO) {
             translationEngine.init()
@@ -177,7 +163,6 @@ class ScreenCaptureService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
-        application.unregisterComponentCallbacks(configCallbacks)
         serviceScope.cancel()
         if (::ocrEngine.isInitialized) ocrEngine.release()
         if (::translationEngine.isInitialized) translationEngine.release()
