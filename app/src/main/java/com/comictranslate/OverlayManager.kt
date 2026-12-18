@@ -13,6 +13,8 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 
 class OverlayManager {
@@ -27,12 +29,27 @@ class OverlayManager {
         private var overlayContainer: FrameLayout? = null
         private val translationViews = mutableListOf<View>()
 
+        // Для окна логов
+        private var logView: TextView? = null
+        private var logWindow: View? = null
+        private val logBuffer = StringBuilder()
+
         fun log(message: String) {
-            android.util.Log.d("ComicTranslate", message)
+            android.util.Log.e("ComicTranslate", message)
+            // Дублируем в окно логов
+            logBuffer.append(message).append("\n")
+            // Ограничиваем 20 строками
+            val lines = logBuffer.lines()
+            if (lines.size > 20) {
+                val trimmed = lines.takeLast(20).joinToString("\n")
+                logBuffer.setLength(0)
+                logBuffer.append(trimmed)
+            }
+            logView?.post { logView?.text = logBuffer.toString() }
         }
 
         fun updateTranslation(text: String) {
-            android.util.Log.d("ComicTranslate", text)
+            android.util.Log.e("ComicTranslate", text)
         }
 
         fun showBlocks(serviceContext: Context, blocks: List<Pair<Rect, String>>) {
@@ -107,6 +124,60 @@ class OverlayManager {
 
             windowManager = serviceContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
+            // --- Окно логов (маленькое, справа сверху) ---
+            if (logWindow == null) {
+                val container = LinearLayout(serviceContext).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setBackgroundColor(0xCC000000.toInt())
+                    setPadding(12, 8, 12, 8)
+                }
+
+                val closeBtn = Button(serviceContext).apply {
+                    text = "X"
+                    textSize = 10f
+                    setBackgroundColor(Color.RED)
+                    setTextColor(Color.WHITE)
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { gravity = Gravity.END }
+                    setOnClickListener { logWindow?.visibility = View.GONE }
+                }
+
+                logView = TextView(serviceContext).apply {
+                    setTextColor(Color.YELLOW)
+                    textSize = 10f
+                    typeface = Typeface.MONOSPACE
+                    text = "Логи..."
+                }
+
+                val scroll = ScrollView(serviceContext).apply {
+                    addView(logView)
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        300
+                    )
+                }
+
+                container.addView(closeBtn)
+                container.addView(scroll)
+
+                val params = WindowManager.LayoutParams(
+                    600,
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                    PixelFormat.TRANSLUCENT
+                )
+                params.gravity = Gravity.TOP or Gravity.END
+                params.x = 20
+                params.y = 100
+
+                windowManager?.addView(container, params)
+                logWindow = container
+            }
+
+            // --- Кнопка PER ---
             val button = Button(serviceContext).apply {
                 text = "PER"
                 textSize = 14f
@@ -210,11 +281,15 @@ class OverlayManager {
                 floatingButton?.let { try { wm.removeView(it) } catch (e: Exception) {} }
                 clearButton?.let { try { wm.removeView(it) } catch (e: Exception) {} }
                 overlayContainer?.let { try { wm.removeView(it) } catch (e: Exception) {} }
+                logWindow?.let { try { wm.removeView(it) } catch (e: Exception) {} }
             }
             floatingButton = null
             clearButton = null
             overlayContainer = null
+            logWindow = null
+            logView = null
             translationViews.clear()
+            logBuffer.setLength(0)
         }
     }
 }
