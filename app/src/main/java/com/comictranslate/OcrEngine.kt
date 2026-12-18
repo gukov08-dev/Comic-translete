@@ -20,17 +20,7 @@ class OcrEngine(private val context: Context) {
     fun init() {}
 
     suspend fun recognizeBlocks(bitmap: Bitmap): List<OcrBlock> {
-        val dm = context.resources.displayMetrics
-        val screenW = dm.widthPixels
-        val screenH = dm.heightPixels
-
-        val scaled = if (bitmap.width != screenW || bitmap.height != screenH) {
-            Bitmap.createScaledBitmap(bitmap, screenW, screenH, false)
-        } else {
-            bitmap
-        }
-
-        val image = InputImage.fromBitmap(scaled, 0)
+        val image = InputImage.fromBitmap(bitmap, 0)
 
         return suspendCancellableCoroutine { cont ->
             recognizer.process(image)
