@@ -6,7 +6,6 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.Typeface
-import android.os.Build
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -36,17 +35,6 @@ class OverlayManager {
             android.util.Log.d("ComicTranslate", text)
         }
 
-        private fun getRealScreenSize(context: Context): Pair<Int, Int> {
-            val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val bounds = wm.currentWindowMetrics.bounds
-                Pair(bounds.width(), bounds.height())
-            } else {
-                val dm = context.resources.displayMetrics
-                Pair(dm.widthPixels, dm.heightPixels)
-            }
-        }
-
         fun showBlocks(serviceContext: Context, blocks: List<Pair<Rect, String>>) {
             val wm = serviceContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
@@ -69,25 +57,20 @@ class OverlayManager {
             }
 
             val container = overlayContainer ?: return
-            val (realW, realH) = getRealScreenSize(serviceContext)
-            val isLandscape = realW > realH
-
-            android.util.Log.d("ComicTranslate", "=== SHOW realW=$realW realH=$realH isLandscape=$isLandscape")
 
             for ((rect, text) in blocks) {
                 if (text.isBlank()) continue
 
-                // В ландшафте координаты приходят "портретные" (bitmap портретный)
+                // Если блок "вертикальный" — значит координаты повёрнуты на 90°
                 val rotated = rect.height() > rect.width()
 
-                val lp = if (rotated && isLandscape) {
-                    // Поворот на 90° против часовой
+                val lp = if (rotated) {
                     FrameLayout.LayoutParams(
                         rect.height().coerceAtLeast(300),
                         ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply {
                         leftMargin = rect.top
-                        topMargin = realW - rect.right
+                        topMargin = rect.left
                     }
                 } else {
                     FrameLayout.LayoutParams(
