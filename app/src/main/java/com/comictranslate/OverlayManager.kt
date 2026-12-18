@@ -58,8 +58,13 @@ class OverlayManager {
 
             val container = overlayContainer ?: return
 
+            val dm = serviceContext.resources.displayMetrics
+            android.util.Log.d("ComicTranslate", "=== SHOW BLOCKS === screen=${dm.widthPixels}x${dm.heightPixels} orientation=${serviceContext.resources.configuration.orientation}")
+
             for ((rect, text) in blocks) {
                 if (text.isBlank()) continue
+
+                android.util.Log.d("ComicTranslate", "Block='${text.take(30).replace("\n", " ")}' rect=$rect")
 
                 val textView = TextView(serviceContext).apply {
                     this.text = text
