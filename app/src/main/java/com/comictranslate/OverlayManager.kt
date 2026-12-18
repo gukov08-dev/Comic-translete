@@ -61,7 +61,6 @@ class OverlayManager {
             for ((rect, text) in blocks) {
                 if (text.isBlank()) continue
 
-                // Если блок "вертикальный" — значит координаты повёрнуты на 90°
                 val rotated = rect.height() > rect.width()
 
                 val lp = if (rotated) {
