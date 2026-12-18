@@ -2,6 +2,7 @@ package com.comictranslate
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
@@ -50,7 +51,9 @@ class OverlayManager {
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
                     PixelFormat.TRANSLUCENT
-                )
+                ).apply {
+                    screenOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                }
                 container.layoutParams = params
                 wm.addView(container, params)
                 overlayContainer = container
@@ -58,13 +61,8 @@ class OverlayManager {
 
             val container = overlayContainer ?: return
 
-            val dm = serviceContext.resources.displayMetrics
-            android.util.Log.d("ComicTranslate", "=== SHOW BLOCKS === screen=${dm.widthPixels}x${dm.heightPixels} orientation=${serviceContext.resources.configuration.orientation}")
-
             for ((rect, text) in blocks) {
                 if (text.isBlank()) continue
-
-                android.util.Log.d("ComicTranslate", "Block='${text.take(30).replace("\n", " ")}' rect=$rect")
 
                 val textView = TextView(serviceContext).apply {
                     this.text = text
