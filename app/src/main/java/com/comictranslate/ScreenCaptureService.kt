@@ -15,6 +15,7 @@ import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.IBinder
 import kotlinx.coroutines.*
+import kotlin.math.abs
 
 class ScreenCaptureService : Service() {
     private var mediaProjection: MediaProjection? = null
@@ -120,44 +121,68 @@ class ScreenCaptureService : Service() {
             OverlayManager.log("bitmap: ${finalBitmap.width}x${finalBitmap.height}")
 
             serviceScope.launch(Dispatchers.Default) {
-                var bestBlocks = emptyList<OcrBlock>()
-                var bestScore = -1
+                var blocks = ocrEngine.recognizeBlocks(finalBitmap)
 
-                val rotations = listOf(0f, 90f, 180f, 270f)
-                for (angle in rotations) {
-                    val rotated = if (angle == 0f) finalBitmap else rotateBitmap(finalBitmap, angle)
-                    val blocks = ocrEngine.recognizeBlocks(rotated)
-
-                    val horizontal = blocks.count { it.boundingBox.width() > it.boundingBox.height() }
-                    OverlayManager.log("angle=$angle blocks=${blocks.size} horiz=$horizontal")
-
-                    if (horizontal > bestScore) {
-                        bestScore = horizontal
-                        bestBlocks = blocks
-                    }
-
-                    if (blocks.isNotEmpty() && horizontal >= blocks.size * 0.7) {
-                        break
-                    }
+                // Проверка на «повёрнутые» блоки (на всякий случай)
+                val hasRotatedBlocks = blocks.any { it.boundingBox.height() > it.boundingBox.width() }
+                if (hasRotatedBlocks) {
+                    val rotated = rotateBitmap(finalBitmap, 90f)
+                    val rotatedBlocks = ocrEngine.recognizeBlocks(rotated)
+                    if (rotatedBlocks.isNotEmpty()) blocks = rotatedBlocks
                 }
 
-                if (bestBlocks.isEmpty()) {
+                if (blocks.isEmpty()) {
                     withContext(Dispatchers.Main) {
                         OverlayManager.updateTranslation("Текст не найден")
                     }
                     return@launch
                 }
 
-                OverlayManager.log("BEST blocks=${bestBlocks.size} score=$bestScore")
-                if (bestBlocks.isNotEmpty()) {
-                    OverlayManager.log("first rect: ${bestBlocks[0].boundingBox}")
+                OverlayManager.log("OCR blocks: ${blocks.size}")
+
+                // ГРУППИРОВКА по вертикальной близости (top)
+                val sorted = blocks.sortedBy { it.boundingBox.top }
+                val grouped = mutableListOf<Pair<Rect, String>>()
+
+                var currentGroup = mutableListOf<OcrBlock>()
+                var currentTop = sorted[0].boundingBox.top
+
+                for (block in sorted) {
+                    if (abs(block.boundingBox.top - currentTop) < 30) {
+                        currentGroup.add(block)
+                    } else {
+                        if (currentGroup.isNotEmpty()) {
+                            val mergedText = currentGroup.joinToString(" ") { it.text }
+                            val mergedRect = Rect(
+                                currentGroup.minOf { it.boundingBox.left },
+                                currentGroup.minOf { it.boundingBox.top },
+                                currentGroup.maxOf { it.boundingBox.right },
+                                currentGroup.maxOf { it.boundingBox.bottom }
+                            )
+                            grouped.add(Pair(mergedRect, mergedText))
+                        }
+                        currentGroup = mutableListOf(block)
+                        currentTop = block.boundingBox.top
+                    }
+                }
+                if (currentGroup.isNotEmpty()) {
+                    val mergedText = currentGroup.joinToString(" ") { it.text }
+                    val mergedRect = Rect(
+                        currentGroup.minOf { it.boundingBox.left },
+                        currentGroup.minOf { it.boundingBox.top },
+                        currentGroup.maxOf { it.boundingBox.right },
+                        currentGroup.maxOf { it.boundingBox.bottom }
+                    )
+                    grouped.add(Pair(mergedRect, mergedText))
                 }
 
+                OverlayManager.log("Grouped: ${grouped.size}")
+
                 val translatedBlocks = mutableListOf<Pair<Rect, String>>()
-                for (block in bestBlocks) {
-                    val translated = translationEngine.translateBlock(block.text)
+                for ((rect, text) in grouped) {
+                    val translated = translationEngine.translateBlock(text)
                     if (translated.isNotBlank()) {
-                        translatedBlocks.add(Pair(block.boundingBox, translated))
+                        translatedBlocks.add(Pair(rect, translated))
                     }
                 }
 
