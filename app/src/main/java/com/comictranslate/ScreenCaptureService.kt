@@ -121,15 +121,14 @@ class ScreenCaptureService : Service() {
             OverlayManager.log("bitmap: ${finalBitmap.width}x${finalBitmap.height}")
 
             serviceScope.launch(Dispatchers.Default) {
-                var blocks = ocrEngine.recognizeBlocks(finalBitmap)
+                val dm = resources.displayMetrics
+                val isLandscape = dm.widthPixels > dm.heightPixels
 
-                // Проверка на «повёрнутые» блоки (на всякий случай)
-                val hasRotatedBlocks = blocks.any { it.boundingBox.height() > it.boundingBox.width() }
-                if (hasRotatedBlocks) {
-                    val rotated = rotateBitmap(finalBitmap, 90f)
-                    val rotatedBlocks = ocrEngine.recognizeBlocks(rotated)
-                    if (rotatedBlocks.isNotEmpty()) blocks = rotatedBlocks
-                }
+                // Если ландшафт, а bitmap портретный — поворачиваем bitmap
+                // НО! Мы будем рисовать в портретной системе, поэтому
+                // НЕ поворачиваем bitmap, а передаём его как есть
+                val ocrBitmap = finalBitmap
+                val blocks = ocrEngine.recognizeBlocks(ocrBitmap)
 
                 if (blocks.isEmpty()) {
                     withContext(Dispatchers.Main) {
@@ -140,7 +139,7 @@ class ScreenCaptureService : Service() {
 
                 OverlayManager.log("OCR blocks: ${blocks.size}")
 
-                // ГРУППИРОВКА по вертикальной близости (top)
+                // Группировка по top (в портретной системе)
                 val sorted = blocks.sortedBy { it.boundingBox.top }
                 val grouped = mutableListOf<Pair<Rect, String>>()
 
@@ -148,7 +147,7 @@ class ScreenCaptureService : Service() {
                 var currentTop = sorted[0].boundingBox.top
 
                 for (block in sorted) {
-                    if (abs(block.boundingBox.top - currentTop) < 30) {
+                    if (abs(block.boundingBox.top - currentTop) < 40) {
                         currentGroup.add(block)
                     } else {
                         if (currentGroup.isNotEmpty()) {
@@ -188,7 +187,7 @@ class ScreenCaptureService : Service() {
 
                 withContext(Dispatchers.Main) {
                     OverlayManager.clearBlocks(this@ScreenCaptureService)
-                    OverlayManager.showBlocks(this@ScreenCaptureService, translatedBlocks)
+                    OverlayManager.showBlocks(this@ScreenCaptureService, translatedBlocks, finalBitmap.width, finalBitmap.height, isLandscape)
                 }
             }
 
@@ -197,12 +196,6 @@ class ScreenCaptureService : Service() {
         } finally {
             image.close()
         }
-    }
-
-    private fun rotateBitmap(source: Bitmap, degrees: Float): Bitmap {
-        val matrix = Matrix()
-        matrix.postRotate(degrees)
-        return Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
     }
 
     private fun startForegroundService() {
