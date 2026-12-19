@@ -49,7 +49,13 @@ class OverlayManager {
             android.util.Log.e("ComicTranslate", text)
         }
 
-        fun showBlocks(serviceContext: Context, blocks: List<Pair<Rect, String>>) {
+        fun showBlocks(
+            serviceContext: Context,
+            blocks: List<Pair<Rect, String>>,
+            bitmapW: Int,
+            bitmapH: Int,
+            isLandscape: Boolean
+        ) {
             val wm = serviceContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
             translationViews.forEach { try { overlayContainer?.removeView(it) } catch (e: Exception) {} }
@@ -72,64 +78,80 @@ class OverlayManager {
 
             val container = overlayContainer ?: return
 
+            // Определяем размеры для контейнера
             val dm = serviceContext.resources.displayMetrics
             val density = dm.density
-            val isLandscape = dm.widthPixels > dm.heightPixels
 
-            log("showBlocks: ${dm.widthPixels}x${dm.heightPixels} land=$isLandscape")
-
-            val occupiedRects = mutableListOf<Rect>()
-
-            for ((rect, text) in blocks) {
-                if (text.isBlank()) continue
-
-                var x: Int
-                var y: Int
-                var w: Int
-                var textSizeSp: Float
-
-                if (isLandscape) {
-                    x = rect.top
-                    y = dm.heightPixels - rect.right
-                    w = (rect.height() * 2.5f).toInt().coerceAtLeast(200)
-                    textSizeSp = (rect.height() / density * 0.9f).coerceIn(9f, 14f)
-                } else {
-                    x = rect.left
-                    y = rect.top
-                    w = (rect.width() * 2.5f).toInt().coerceAtLeast(200)
-                    textSizeSp = (rect.height() / density * 0.9f).coerceIn(9f, 14f)
+            if (isLandscape && bitmapH > bitmapW) {
+                // Портретный bitmap, ландшафтный экран.
+                // Контейнер делаем портретным (bitmapW x bitmapH),
+                // но поворачиваем на 90°, чтобы он занял ландшафтный экран.
+                container.layoutParams = FrameLayout.LayoutParams(bitmapW, bitmapH).apply {
+                    // Поворот на -90° (против часовой)
+                    rotation = -90f
+                    // Сдвигаем, чтобы после поворота контейнер занял весь экран
+                    translationX = (dm.widthPixels - bitmapW) / 2f
+                    translationY = (dm.heightPixels - bitmapH) / 2f
                 }
+                container.requestLayout()
 
-                // Collision detection: сдвигаем вниз, если пересекается
-                var newRect = Rect(x, y, x + w, y + 80)
-                var attempts = 0
-                while (attempts < 10 && occupiedRects.any { Rect.intersects(it, newRect) }) {
-                    y += 85
-                    newRect = Rect(x, y, x + w, y + 80)
-                    attempts++
+                // Теперь координаты rect (портретные) используются как есть
+                for ((rect, text) in blocks) {
+                    if (text.isBlank()) continue
+
+                    val lp = FrameLayout.LayoutParams(
+                        rect.width().coerceAtLeast(200),
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        leftMargin = rect.left
+                        topMargin = rect.top
+                    }
+
+                    val textView = TextView(serviceContext).apply {
+                        this.text = text
+                        setTextColor(Color.WHITE)
+                        textSize = 12f
+                        typeface = Typeface.SANS_SERIF
+                        setBackgroundColor(0xEE000000.toInt())
+                        setPadding(8, 4, 8, 4)
+                        maxLines = 6
+                    }
+
+                    container.addView(textView, lp)
+                    translationViews.add(textView)
                 }
-                occupiedRects.add(newRect)
+            } else {
+                // Портрет или ландшафт с ландшафтным bitmap — используем rect как есть
+                container.rotation = 0f
+                container.layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
 
-                val lp = FrameLayout.LayoutParams(
-                    w,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    leftMargin = x
-                    topMargin = y
+                for ((rect, text) in blocks) {
+                    if (text.isBlank()) continue
+
+                    val lp = FrameLayout.LayoutParams(
+                        rect.width().coerceAtLeast(200),
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        leftMargin = rect.left
+                        topMargin = rect.top
+                    }
+
+                    val textView = TextView(serviceContext).apply {
+                        this.text = text
+                        setTextColor(Color.WHITE)
+                        textSize = 12f
+                        typeface = Typeface.SANS_SERIF
+                        setBackgroundColor(0xEE000000.toInt())
+                        setPadding(8, 4, 8, 4)
+                        maxLines = 6
+                    }
+
+                    container.addView(textView, lp)
+                    translationViews.add(textView)
                 }
-
-                val textView = TextView(serviceContext).apply {
-                    this.text = text
-                    setTextColor(Color.WHITE)
-                    textSize = textSizeSp
-                    typeface = Typeface.SANS_SERIF
-                    setBackgroundColor(0xEE000000.toInt())
-                    setPadding(8, 4, 8, 4)
-                    maxLines = 6
-                }
-
-                container.addView(textView, lp)
-                translationViews.add(textView)
             }
         }
 
