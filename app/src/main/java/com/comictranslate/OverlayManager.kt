@@ -73,40 +73,65 @@ class OverlayManager {
             val container = overlayContainer ?: return
 
             val dm = serviceContext.resources.displayMetrics
+            val density = dm.density
             val isLandscape = dm.widthPixels > dm.heightPixels
 
-            log("showBlocks: dm=${dm.widthPixels}x${dm.heightPixels} landscape=$isLandscape")
+            log("showBlocks: ${dm.widthPixels}x${dm.heightPixels} land=$isLandscape")
+
+            // Список уже занятых областей для collision detection
+            val occupiedRects = mutableListOf<Rect>()
 
             for ((rect, text) in blocks) {
                 if (text.isBlank()) continue
 
-                val lp = if (isLandscape) {
-                    // Портретные координаты → ландшафт (поворот 90° против часовой)
-                    FrameLayout.LayoutParams(
-                        rect.height().coerceAtLeast(300),
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        leftMargin = rect.top
-                        topMargin = dm.heightPixels - rect.right
-                    }
+                // Определяем координаты и размеры плашки
+                var x: Int
+                var y: Int
+                var w: Int
+                var h: Int
+                var textSizeSp: Float
+
+                if (isLandscape) {
+                    // Портретные координаты → ландшафт
+                    x = rect.top
+                    y = dm.heightPixels - rect.right
+                    w = (rect.height() * 1.5f).toInt().coerceAtLeast(150)
+                    h = rect.width()
+                    textSizeSp = (rect.height() / density * 0.8f).coerceIn(9f, 14f)
                 } else {
-                    FrameLayout.LayoutParams(
-                        rect.width().coerceAtLeast(300),
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        leftMargin = rect.left
-                        topMargin = rect.top
-                    }
+                    x = rect.left
+                    y = rect.top
+                    w = (rect.width() * 1.5f).toInt().coerceAtLeast(150)
+                    h = rect.height()
+                    textSizeSp = (rect.height() / density * 0.8f).coerceIn(9f, 14f)
+                }
+
+                // Collision detection: проверяем, не пересекается ли новая плашка
+                var newRect = Rect(x, y, x + w, y + 60) // предполагаемая высота ~60 px
+                var attempts = 0
+                while (attempts < 10 && occupiedRects.any { Rect.intersects(it, newRect) }) {
+                    y += 65 // сдвигаем вниз
+                    newRect = Rect(x, y, x + w, y + 60)
+                    attempts++
+                }
+                occupiedRects.add(newRect)
+
+                val lp = FrameLayout.LayoutParams(
+                    w,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    leftMargin = x
+                    topMargin = y
                 }
 
                 val textView = TextView(serviceContext).apply {
                     this.text = text
                     setTextColor(Color.WHITE)
-                    textSize = 14f
+                    textSize = textSizeSp
                     typeface = Typeface.SANS_SERIF
                     setBackgroundColor(0xEE000000.toInt())
-                    setPadding(16, 10, 16, 10)
-                    maxLines = 6
+                    setPadding(8, 4, 8, 4)
+                    maxLines = 5
                 }
 
                 container.addView(textView, lp)
