@@ -72,18 +72,22 @@ class OverlayManager {
 
             val container = overlayContainer ?: return
 
+            val dm = serviceContext.resources.displayMetrics
+            val isLandscape = dm.widthPixels > dm.heightPixels
+
+            log("showBlocks: dm=${dm.widthPixels}x${dm.heightPixels} landscape=$isLandscape")
+
             for ((rect, text) in blocks) {
                 if (text.isBlank()) continue
 
-                val rotated = rect.height() > rect.width()
-
-                val lp = if (rotated) {
+                val lp = if (isLandscape) {
+                    // Портретные координаты → ландшафт (поворот 90° против часовой)
                     FrameLayout.LayoutParams(
                         rect.height().coerceAtLeast(300),
                         ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply {
                         leftMargin = rect.top
-                        topMargin = rect.left
+                        topMargin = dm.heightPixels - rect.right
                     }
                 } else {
                     FrameLayout.LayoutParams(
