@@ -77,25 +77,18 @@ class OverlayManager {
             }
 
             val container = overlayContainer ?: return
-
-            // Определяем размеры для контейнера
             val dm = serviceContext.resources.displayMetrics
-            val density = dm.density
 
             if (isLandscape && bitmapH > bitmapW) {
                 // Портретный bitmap, ландшафтный экран.
                 // Контейнер делаем портретным (bitmapW x bitmapH),
-                // но поворачиваем на 90°, чтобы он занял ландшафтный экран.
-                container.layoutParams = FrameLayout.LayoutParams(bitmapW, bitmapH).apply {
-                    // Поворот на -90° (против часовой)
-                    rotation = -90f
-                    // Сдвигаем, чтобы после поворота контейнер занял весь экран
-                    translationX = (dm.widthPixels - bitmapW) / 2f
-                    translationY = (dm.heightPixels - bitmapH) / 2f
-                }
+                // но поворачиваем на -90°, чтобы он занял ландшафтный экран.
+                container.layoutParams = FrameLayout.LayoutParams(bitmapW, bitmapH)
+                container.rotation = -90f
+                container.translationX = (dm.widthPixels - bitmapW) / 2f
+                container.translationY = (dm.heightPixels - bitmapH) / 2f
                 container.requestLayout()
 
-                // Теперь координаты rect (портретные) используются как есть
                 for ((rect, text) in blocks) {
                     if (text.isBlank()) continue
 
@@ -121,8 +114,9 @@ class OverlayManager {
                     translationViews.add(textView)
                 }
             } else {
-                // Портрет или ландшафт с ландшафтным bitmap — используем rect как есть
                 container.rotation = 0f
+                container.translationX = 0f
+                container.translationY = 0f
                 container.layoutParams = FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT
