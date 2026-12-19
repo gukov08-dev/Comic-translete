@@ -82,11 +82,11 @@ class OverlayManager {
             if (isLandscape && bitmapH > bitmapW) {
                 // Портретный bitmap, ландшафтный экран.
                 // Контейнер делаем портретным (bitmapW x bitmapH),
-                // но поворачиваем на -90°, чтобы он занял ландшафтный экран.
+                // поворачиваем на +90° (по часовой), чтобы он занял ландшафтный экран.
                 container.layoutParams = FrameLayout.LayoutParams(bitmapW, bitmapH)
-                container.rotation = -90f
-                container.translationX = (dm.widthPixels - bitmapW) / 2f
-                container.translationY = (dm.heightPixels - bitmapH) / 2f
+                container.rotation = 90f
+                container.translationX = (dm.widthPixels - bitmapH) / 2f
+                container.translationY = (dm.heightPixels - bitmapW) / 2f
                 container.requestLayout()
 
                 for ((rect, text) in blocks) {
