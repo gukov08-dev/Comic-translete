@@ -120,33 +120,41 @@ class ScreenCaptureService : Service() {
             OverlayManager.log("bitmap: ${finalBitmap.width}x${finalBitmap.height}")
 
             serviceScope.launch(Dispatchers.Default) {
-                val dm = resources.displayMetrics
-                val isLandscape = dm.widthPixels > dm.heightPixels
+                var bestBlocks = emptyList<OcrBlock>()
+                var bestScore = -1
 
-                val ocrBitmap = if (isLandscape && finalBitmap.width < finalBitmap.height) {
-                    rotateBitmap(finalBitmap, 90f)
-                } else {
-                    finalBitmap
+                val rotations = listOf(0f, 90f, 180f, 270f)
+                for (angle in rotations) {
+                    val rotated = if (angle == 0f) finalBitmap else rotateBitmap(finalBitmap, angle)
+                    val blocks = ocrEngine.recognizeBlocks(rotated)
+
+                    val horizontal = blocks.count { it.boundingBox.width() > it.boundingBox.height() }
+                    OverlayManager.log("angle=$angle blocks=${blocks.size} horiz=$horizontal")
+
+                    if (horizontal > bestScore) {
+                        bestScore = horizontal
+                        bestBlocks = blocks
+                    }
+
+                    if (blocks.isNotEmpty() && horizontal >= blocks.size * 0.7) {
+                        break
+                    }
                 }
 
-                OverlayManager.log("ocrBitmap: ${ocrBitmap.width}x${ocrBitmap.height} landscape=$isLandscape")
-
-                val blocks = ocrEngine.recognizeBlocks(ocrBitmap)
-
-                if (blocks.isEmpty()) {
+                if (bestBlocks.isEmpty()) {
                     withContext(Dispatchers.Main) {
                         OverlayManager.updateTranslation("Текст не найден")
                     }
                     return@launch
                 }
 
-                OverlayManager.log("OCR blocks: ${blocks.size}")
-                if (blocks.isNotEmpty()) {
-                    OverlayManager.log("first rect: ${blocks[0].boundingBox}")
+                OverlayManager.log("BEST blocks=${bestBlocks.size} score=$bestScore")
+                if (bestBlocks.isNotEmpty()) {
+                    OverlayManager.log("first rect: ${bestBlocks[0].boundingBox}")
                 }
 
                 val translatedBlocks = mutableListOf<Pair<Rect, String>>()
-                for (block in blocks) {
+                for (block in bestBlocks) {
                     val translated = translationEngine.translateBlock(block.text)
                     if (translated.isNotBlank()) {
                         translatedBlocks.add(Pair(block.boundingBox, translated))
