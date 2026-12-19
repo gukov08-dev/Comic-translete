@@ -78,40 +78,34 @@ class OverlayManager {
 
             log("showBlocks: ${dm.widthPixels}x${dm.heightPixels} land=$isLandscape")
 
-            // Список уже занятых областей для collision detection
             val occupiedRects = mutableListOf<Rect>()
 
             for ((rect, text) in blocks) {
                 if (text.isBlank()) continue
 
-                // Определяем координаты и размеры плашки
                 var x: Int
                 var y: Int
                 var w: Int
-                var h: Int
                 var textSizeSp: Float
 
                 if (isLandscape) {
-                    // Портретные координаты → ландшафт
                     x = rect.top
                     y = dm.heightPixels - rect.right
-                    w = (rect.height() * 1.5f).toInt().coerceAtLeast(150)
-                    h = rect.width()
-                    textSizeSp = (rect.height() / density * 0.8f).coerceIn(9f, 14f)
+                    w = (rect.height() * 2.5f).toInt().coerceAtLeast(200)
+                    textSizeSp = (rect.height() / density * 0.9f).coerceIn(9f, 14f)
                 } else {
                     x = rect.left
                     y = rect.top
-                    w = (rect.width() * 1.5f).toInt().coerceAtLeast(150)
-                    h = rect.height()
-                    textSizeSp = (rect.height() / density * 0.8f).coerceIn(9f, 14f)
+                    w = (rect.width() * 2.5f).toInt().coerceAtLeast(200)
+                    textSizeSp = (rect.height() / density * 0.9f).coerceIn(9f, 14f)
                 }
 
-                // Collision detection: проверяем, не пересекается ли новая плашка
-                var newRect = Rect(x, y, x + w, y + 60) // предполагаемая высота ~60 px
+                // Collision detection: сдвигаем вниз, если пересекается
+                var newRect = Rect(x, y, x + w, y + 80)
                 var attempts = 0
                 while (attempts < 10 && occupiedRects.any { Rect.intersects(it, newRect) }) {
-                    y += 65 // сдвигаем вниз
-                    newRect = Rect(x, y, x + w, y + 60)
+                    y += 85
+                    newRect = Rect(x, y, x + w, y + 80)
                     attempts++
                 }
                 occupiedRects.add(newRect)
@@ -131,7 +125,7 @@ class OverlayManager {
                     typeface = Typeface.SANS_SERIF
                     setBackgroundColor(0xEE000000.toInt())
                     setPadding(8, 4, 8, 4)
-                    maxLines = 5
+                    maxLines = 6
                 }
 
                 container.addView(textView, lp)
